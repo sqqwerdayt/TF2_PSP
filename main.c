@@ -988,7 +988,7 @@ fire_cd = 3; recoil = 0.15f;
 for (int e = 0; e < 8; e++) {
 Explosion* ex = explosions + e;
 if (ex->timer == 0) {
-ex = (Explosion){ px + dx_s * 2.4f, py - 0.15f + dy_s * 2.4f, pz + dz_s * 2.4f, 6 };
+*ex = (Explosion){ px + dx_s * 2.4f, py - 0.15f + dy_s * 2.4f, pz + dz_s * 2.4f, 6 };
 break;
 }
 }
@@ -1030,7 +1030,7 @@ sniper_trace = 8;
 } else {
 fire_cd = 42; recoil = 1.0f;
 for (int r = 0; r < 8; r++) {
-Rocket rk = rockets + r;
+Rocket* rk = rockets + r;
 if (!rk->active) {
 rk->vx = dx_s * 0.65f; rk->vy = dy_s * 0.65f; rk->vz = dz_s * 0.65f;
 rk->x = px + rk->vx * 0.8f; rk->y = py - 0.12f + rk->vy * 0.8f; rk->z = pz + rk->vz * 0.8f;
