@@ -65,12 +65,12 @@ void add_box(float x, float y, float z, float sx, float sy, float sz, unsigned i
 }
 
 void set_pickup_pair(int i, float ax, float ay, float az, float hx, float hy, float hz) {
-    ammo_boxes[i] = (PickupBox){ ax, ay, az, 0 };
-    health_boxes[i] = (PickupBox){ hx, hy, hz, 0 };
+    *(ammo_boxes + i) = (PickupBox){ ax, ay, az, 0 };
+    *(health_boxes + i) = (PickupBox){ hx, hy, hz, 0 };
 }
 
 void set_locker(int i, float x, float y, float z, int team) {
-    lockers[i] = (Locker){ x, y, z, team, 0 };
+    *(lockers + i) = (Locker){ x, y, z, team, 0 };
 }
 
 void build_turbine_map() {
@@ -289,7 +289,10 @@ if (!health_boxes) health_boxes = (PickupBox*)malloc(6 * sizeof(PickupBox));
 if (!rockets) rockets = (Rocket*)malloc(8 * sizeof(Rocket));
 if (!explosions) explosions = (Explosion*)malloc(8 * sizeof(Explosion));
 if (!lockers) lockers = (Locker*)malloc(2 * sizeof(Locker));
-for (int i = 0; i < 8; i++) { rockets[i].active = 0; explosions[i].timer = 0; }
+for (int i = 0; i < 8; i++) {
+(rockets + i)->active = 0;
+(explosions + i)->timer = 0;
+}
 if (m == 0) build_turbine_map();
 else if (m == 1) build_2fort_map();
 else build_doublecross_map();
@@ -318,8 +321,8 @@ float mu = (float)tex->width / 512.0f, mv = (float)tex->height / 256.0f;
 for (int x = 0; x < SCR_WIDTH; x += 64) {
 int w = (x + 64 > SCR_WIDTH) ? (SCR_WIDTH - x) : 64;
 TexVertex* v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-v = (TexVertex){ ((float)x / SCR_WIDTH) * mu, 0.0f, x, 0, 0 };
-v = (TexVertex){ ((float)(x + w) / SCR_WIDTH) * mu, mv, x + w, SCR_HEIGHT, 0 };
+*(v + 0) = (TexVertex){ ((float)x / SCR_WIDTH) * mu, 0.0f, x, 0, 0 };
+*(v + 1) = (TexVertex){ ((float)(x + w) / SCR_WIDTH) * mu, mv, x + w, SCR_HEIGHT, 0 };
 sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
 }
 }
@@ -327,8 +330,8 @@ void draw_rect(short x, short y, short w, short h, unsigned int color) {
 sceGuDisable(GU_TEXTURE_2D); sceGuDisable(GU_DEPTH_TEST); sceGuEnable(GU_BLEND);
 sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 ColorVertex* v = (ColorVertex*)sceGuGetMemory(2 * sizeof(ColorVertex));
-v = (ColorVertex){ color, x, y, 0 };
-v = (ColorVertex){ color, x + w, y + h, 0 };
+*(v + 0) = (ColorVertex){ color, x, y, 0 };
+*(v + 1) = (ColorVertex){ color, x + w, y + h, 0 };
 sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
 }
 void draw_3d_box(float cx, float cy, float cz, float sx, float sy, float sz, unsigned int ct, unsigned int cs) {
@@ -336,18 +339,18 @@ if (!vbuf_base || vbuf_offset + 36 > MAX_VBUF_VERTS) return;
 float hx = sx / 2.0f, hy = sy / 2.0f, hz = sz / 2.0f;
 Vertex3D* v = vbuf_base + vbuf_offset;
 vbuf_offset += 36;
-v=(Vertex3D){ct,cx-hx,cy+hy,cz-hz}; v=(Vertex3D){ct,cx+hx,cy+hy,cz-hz}; v=(Vertex3D){ct,cx+hx,cy+hy,cz+hz};
-v=(Vertex3D){ct,cx-hx,cy+hy,cz-hz}; v=(Vertex3D){ct,cx+hx,cy+hy,cz+hz}; v=(Vertex3D){ct,cx-hx,cy+hy,cz+hz};
-v=(Vertex3D){cs,cx-hx,cy-hy,cz+hz}; v=(Vertex3D){cs,cx+hx,cy-hy,cz+hz}; v=(Vertex3D){cs,cx+hx,cy-hy,cz-hz};
-v=(Vertex3D){cs,cx-hx,cy-hy,cz+hz}; v=(Vertex3D){cs,cx+hx,cy-hy,cz-hz}; v=(Vertex3D){cs,cx-hx,cy-hy,cz-hz};
-v=(Vertex3D){cs,cx-hx,cy-hy,cz+hz}; v=(Vertex3D){cs,cx+hx,cy-hy,cz+hz}; v=(Vertex3D){cs,cx+hx,cy+hy,cz+hz};
-v=(Vertex3D){cs,cx-hx,cy-hy,cz+hz}; v=(Vertex3D){cs,cx+hx,cy+hy,cz+hz}; v=(Vertex3D){cs,cx-hx,cy+hy,cz+hz};
-v=(Vertex3D){cs,cx+hx,cy-hy,cz-hz}; v=(Vertex3D){cs,cx-hx,cy-hy,cz-hz}; v=(Vertex3D){cs,cx-hx,cy+hy,cz-hz};
-v=(Vertex3D){cs,cx+hx,cy-hy,cz-hz}; v=(Vertex3D){cs,cx-hx,cy+hy,cz-hz}; v=(Vertex3D){cs,cx+hx,cy+hy,cz-hz};
-v=(Vertex3D){cs,cx-hx,cy-hy,cz-hz}; v=(Vertex3D){cs,cx-hx,cy-hy,cz+hz}; v=(Vertex3D){cs,cx-hx,cy+hy,cz+hz};
-v=(Vertex3D){cs,cx-hx,cy-hy,cz-hz}; v=(Vertex3D){cs,cx-hx,cy+hy,cz+hz}; v=(Vertex3D){cs,cx-hx,cy+hy,cz-hz};
-v=(Vertex3D){cs,cx+hx,cy-hy,cz+hz}; v=(Vertex3D){cs,cx+hx,cy-hy,cz-hz}; v=(Vertex3D){cs,cx+hx,cy+hy,cz-hz};
-v=(Vertex3D){cs,cx+hx,cy-hy,cz+hz}; v=(Vertex3D){cs,cx+hx,cy+hy,cz-hz}; v=(Vertex3D){cs,cx+hx,cy+hy,cz+hz};
+*(v+0)=(Vertex3D){ct,cx-hx,cy+hy,cz-hz}; *(v+1)=(Vertex3D){ct,cx+hx,cy+hy,cz-hz}; *(v+2)=(Vertex3D){ct,cx+hx,cy+hy,cz+hz};
+*(v+3)=(Vertex3D){ct,cx-hx,cy+hy,cz-hz}; *(v+4)=(Vertex3D){ct,cx+hx,cy+hy,cz+hz}; *(v+5)=(Vertex3D){ct,cx-hx,cy+hy,cz+hz};
+*(v+6)=(Vertex3D){cs,cx-hx,cy-hy,cz+hz}; *(v+7)=(Vertex3D){cs,cx+hx,cy-hy,cz+hz}; *(v+8)=(Vertex3D){cs,cx+hx,cy-hy,cz-hz};
+*(v+9)=(Vertex3D){cs,cx-hx,cy-hy,cz+hz}; *(v+10)=(Vertex3D){cs,cx+hx,cy-hy,cz-hz}; *(v+11)=(Vertex3D){cs,cx-hx,cy-hy,cz-hz};
+*(v+12)=(Vertex3D){cs,cx-hx,cy-hy,cz+hz}; *(v+13)=(Vertex3D){cs,cx+hx,cy-hy,cz+hz}; *(v+14)=(Vertex3D){cs,cx+hx,cy+hy,cz+hz};
+*(v+15)=(Vertex3D){cs,cx-hx,cy-hy,cz+hz}; *(v+16)=(Vertex3D){cs,cx+hx,cy+hy,cz+hz}; *(v+17)=(Vertex3D){cs,cx-hx,cy+hy,cz+hz};
+*(v+18)=(Vertex3D){cs,cx+hx,cy-hy,cz-hz}; *(v+19)=(Vertex3D){cs,cx-hx,cy-hy,cz-hz}; *(v+20)=(Vertex3D){cs,cx-hx,cy+hy,cz-hz};
+*(v+21)=(Vertex3D){cs,cx+hx,cy-hy,cz-hz}; *(v+22)=(Vertex3D){cs,cx-hx,cy+hy,cz-hz}; *(v+23)=(Vertex3D){cs,cx+hx,cy+hy,cz-hz};
+*(v+24)=(Vertex3D){cs,cx-hx,cy-hy,cz-hz}; *(v+25)=(Vertex3D){cs,cx-hx,cy-hy,cz+hz}; *(v+26)=(Vertex3D){cs,cx-hx,cy+hy,cz+hz};
+*(v+27)=(Vertex3D){cs,cx-hx,cy-hy,cz-hz}; *(v+28)=(Vertex3D){cs,cx-hx,cy+hy,cz+hz}; *(v+29)=(Vertex3D){cs,cx-hx,cy+hy,cz-hz};
+*(v+30)=(Vertex3D){cs,cx+hx,cy-hy,cz+hz}; *(v+31)=(Vertex3D){cs,cx+hx,cy-hy,cz-hz}; *(v+32)=(Vertex3D){cs,cx+hx,cy+hy,cz-hz};
+*(v+33)=(Vertex3D){cs,cx+hx,cy-hy,cz+hz}; *(v+34)=(Vertex3D){cs,cx+hx,cy+hy,cz-hz}; *(v+35)=(Vertex3D){cs,cx+hx,cy+hy,cz+hz};
 sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, v);
 }
 void draw_subdivided_box(float cx, float cy, float cz, float sx, float sy, float sz, unsigned int ct, unsigned int cs) {
@@ -552,10 +555,11 @@ int check_collision(float x, float y, float z, float h_player, int gates_open, i
     }
     if (lockers) {
         for (int l = 0; l < 2; l++) {
+            Locker* lk = lockers + l;
             float hx = 0.34f, hy = 1.30f, hz = 0.74f;
-            if (x + r > lockers[l].x - hx && x - r < lockers[l].x + hx &&
-                z + r > lockers[l].z - hz && z - r < lockers[l].z + hz &&
-                y > lockers[l].y - hy && y - h_player < lockers[l].y + hy) return 1;
+            if (x + r > lk->x - hx && x - r < lk->x + hx &&
+                z + r > lk->z - hz && z - r < lk->z + hz &&
+                y > lk->y - hy && y - h_player < lk->y + hy) return 1;
         }
     }
     return 0;
@@ -586,17 +590,24 @@ int has_line_of_sight(float x1, float y1, float z1, float x2, float y2, float z2
 }
 
 const char* get_class_name(int i) {
-    const char* names[9] = {
-        "1. SCOUT", "2. SOLDIER", "3. PYRO",
-        "4. DEMOMAN (LOCKED)", "5. HEAVY", "6. ENGINEER (LOCKED)",
-        "7. MEDIC (LOCKED)", "8. SNIPER", "9. SPY (LOCKED)"
-    };
-    return names[i];
+    if (i == 0) return "1. SCOUT";
+    if (i == 1) return "2. SOLDIER";
+    if (i == 2) return "3. PYRO";
+    if (i == 3) return "4. DEMOMAN (LOCKED)";
+    if (i == 4) return "5. HEAVY";
+    if (i == 5) return "6. ENGINEER (LOCKED)";
+    if (i == 6) return "7. MEDIC (LOCKED)";
+    if (i == 7) return "8. SNIPER";
+    return "9. SPY (LOCKED)";
 }
 
 int pick_random_bot_class() {
-    int pool[5] = { 0, 1, 2, 4, 7 };
-    return pool[rand() % 5];
+    int r = rand() % 5;
+    if (r == 0) return 0;
+    if (r == 1) return 1;
+    if (r == 2) return 2;
+    if (r == 3) return 4;
+    return 7;
 }
 
 int main() {
@@ -683,10 +694,10 @@ int main() {
             } else if (modal == 4) {
                 draw_rect(210, 36, 264, 200, COL_PANEL); draw_rect(210, 36, 264, 2, COL_ORANGE);
                 for (int m = 0; m < 3; m++) {
-                    draw_rect(222, 68 + m * 42, 240, 34, (map_choice == m) ? COL_ORANGE : COL_DARKBTN);
-                }
-            } else if (modal == 2) {
-                draw_rect(110, 84, 260, 104, COL_PANEL); draw_rect(110, 84, 260, 2, COL_ORANGE);
+draw_rect(222, 68 + m * 42, 240, 34, (map_choice == m) ? COL_ORANGE : COL_DARKBTN);
+}
+} else if (modal == 2) {
+draw_rect(110, 84, 260, 104, COL_PANEL); draw_rect(110, 84, 260, 2, COL_ORANGE);
 draw_rect(136, 144, 90, 24, (exit_choice == 0) ? COL_ORANGE : COL_DARKBTN);
 draw_rect(254, 144, 90, 24, (exit_choice == 1) ? COL_ORANGE : COL_DARKBTN);
 } else if (modal == 3) {
@@ -877,7 +888,10 @@ bot_x = (bot_team == 1) ? spawn_blu_x : spawn_red_x;
 bot_z = (bot_team == 1) ? spawn_blu_z : spawn_red_z;
 bot_y = 0.0f; bot_yaw = (bot_team == 1) ? spawn_blu_yaw : spawn_red_yaw;
 bot_dead_timer = 0; bot_fire_cd = 0; bot_has_intel = 0; bot_wp = 0;
-for (int r = 0; r < 8; r++) { rockets[r].active = 0; explosions[r].timer = 0; }
+for (int r = 0; r < 8; r++) {
+(rockets + r)->active = 0;
+(explosions + r)->timer = 0;
+}
 state = 5;
 }
 }
@@ -972,8 +986,9 @@ bot_hp -= (bdist < 5.0f) ? 75 : 35;
 } else if (player_class == 2) {
 fire_cd = 3; recoil = 0.15f;
 for (int e = 0; e < 8; e++) {
-if (explosions[e].timer == 0) {
-explosions[e] = (Explosion){ px + dx_s * 2.4f, py - 0.15f + dy_s * 2.4f, pz + dz_s * 2.4f, 6 };
+Explosion* ex = explosions + e;
+if (ex->timer == 0) {
+ex = (Explosion){ px + dx_s * 2.4f, py - 0.15f + dy_s * 2.4f, pz + dz_s * 2.4f, 6 };
 break;
 }
 }
@@ -1015,10 +1030,11 @@ sniper_trace = 8;
 } else {
 fire_cd = 42; recoil = 1.0f;
 for (int r = 0; r < 8; r++) {
-if (!rockets[r].active) {
-rockets[r].vx = dx_s * 0.65f; rockets[r].vy = dy_s * 0.65f; rockets[r].vz = dz_s * 0.65f;
-rockets[r].x = px + rockets[r].vx * 0.8f; rockets[r].y = py - 0.12f + rockets[r].vy * 0.8f; rockets[r].z = pz + rockets[r].vz * 0.8f;
-rockets[r].active = 1; break;
+Rocket rk = rockets + r;
+if (!rk->active) {
+rk->vx = dx_s * 0.65f; rk->vy = dy_s * 0.65f; rk->vz = dz_s * 0.65f;
+rk->x = px + rk->vx * 0.8f; rk->y = py - 0.12f + rk->vy * 0.8f; rk->z = pz + rk->vz * 0.8f;
+rk->active = 1; break;
 }
 }
 }
@@ -1031,24 +1047,27 @@ if (ammo_res < need) need = ammo_res;
 ammo_clip += need; ammo_res -= need;
 }
 for (int l = 0; l < 2; l++) {
-if (lockers[l].cd > 0) lockers[l].cd--;
-if (lockers[l].team == player_team && lockers[l].cd == 0 && fabsf(px - lockers[l].x) < 1.9f && fabsf(pz - lockers[l].z) < 1.9f) {
+Locker* lk = lockers + l;
+if (lk->cd > 0) lk->cd--;
+if (lk->team == player_team && lk->cd == 0 && fabsf(px - lk->x) < 1.9f && fabsf(pz - lk->z) < 1.9f) {
 if (hp < max_hp || ammo_clip < max_clip || ammo_res < max_res) {
-hp = max_hp; ammo_clip = max_clip; ammo_res = max_res; reload_cd = 0; lockers[l].cd = 120;
+hp = max_hp; ammo_clip = max_clip; ammo_res = max_res; reload_cd = 0; lk->cd = 120;
 }
 }
 }
 for (int i = 0; i < 6; i++) {
-if (ammo_boxes[i].timer == 0 && fabsf(px - ammo_boxes[i].x) < 1.3f && fabsf(pz - ammo_boxes[i].z) < 1.3f && fabsf((py - eye_h + 0.4f) - ammo_boxes[i].y) < 1.5f) {
+PickupBox* ab = ammo_boxes + i;
+PickupBox* hb = health_boxes + i;
+if (ab->timer == 0 && fabsf(px - ab->x) < 1.3f && fabsf(pz - ab->z) < 1.3f && fabsf((py - eye_h + 0.4f) - ab->y) < 1.5f) {
 if (ammo_res < max_res || ammo_clip < max_clip) {
 if (player_class == 2 || player_class == 4) { ammo_clip += 100; if (ammo_clip > max_clip) ammo_clip = max_clip; }
 else if (player_class == 7) { ammo_clip += 12; if (ammo_clip > max_clip) ammo_clip = max_clip; }
 else ammo_res = max_res;
-ammo_boxes[i].timer = 300;
+ab->timer = 300;
 }
 }
-if (health_boxes[i].timer == 0 && fabsf(px - health_boxes[i].x) < 1.3f && fabsf(pz - health_boxes[i].z) < 1.3f && fabsf((py - eye_h + 0.4f) - health_boxes[i].y) < 1.5f) {
-if (hp < max_hp) { hp += max_hp / 2; if (hp > max_hp) hp = max_hp; health_boxes[i].timer = 300; }
+if (hb->timer == 0 && fabsf(px - hb->x) < 1.3f && fabsf(pz - hb->z) < 1.3f && fabsf((py - eye_h + 0.4f) - hb->y) < 1.5f) {
+if (hp < max_hp) { hp += max_hp / 2; if (hp > max_hp) hp = max_hp; hb->timer = 300; }
 }
 }
 if (player_team == 1) {
@@ -1083,17 +1102,19 @@ float gz = (bot_team == 1) ? (bot_has_intel ? intel_blu_z : intel_red_z) : (bot_
 if (bot_hp < bot_max_hp / 2) {
 float best_d = 9999.0f;
 for (int i = 0; i < 6; i++) {
-if (health_boxes[i].timer == 0) {
-float d = fabsf(health_boxes[i].x - bot_x) + fabsf(health_boxes[i].z - bot_z);
-if (d < best_d) { best_d = d; gx = health_boxes[i].x; gz = health_boxes[i].z; }
+PickupBox* hb = health_boxes + i;
+if (hb->timer == 0) {
+float d = fabsf(hb->x - bot_x) + fabsf(hb->z - bot_z);
+if (d < best_d) { best_d = d; gx = hb->x; gz = hb->z; }
 }
 }
 } else if (bot_ammo <= 3) {
 float best_d = 9999.0f;
 for (int i = 0; i < 6; i++) {
-if (ammo_boxes[i].timer == 0) {
-float d = fabsf(ammo_boxes[i].x - bot_x) + fabsf(ammo_boxes[i].z - bot_z);
-if (d < best_d) { best_d = d; gx = ammo_boxes[i].x; gz = ammo_boxes[i].z; }
+PickupBox* ab = ammo_boxes + i;
+if (ab->timer == 0) {
+float d = fabsf(ab->x - bot_x) + fabsf(ab->z - bot_z);
+if (d < best_d) { best_d = d; gx = ab->x; gz = ab->z; }
 }
 }
 } else {
@@ -1115,15 +1136,16 @@ bot_ammo--;
 bot_fire_cd = (bot_class == 4) ? 14 : ((bot_class == 2) ? 10 : 55);
 if (bot_class == 1) {
 for (int r = 0; r < 8; r++) {
-if (!rockets[r].active) {
+Rocket* rk = rockets + r;
+if (!rk->active) {
 float inv = 1.0f / (dist_pl > 0.1f ? dist_pl : 0.1f);
-rockets[r].vx = dx_pl * inv * 0.55f;
-rockets[r].vy = ((py - 0.3f) - (bot_y + 1.1f)) * inv * 0.55f;
-rockets[r].vz = dz_pl * inv * 0.55f;
-rockets[r].x = bot_x + rockets[r].vx * 1.4f;
-rockets[r].y = bot_y + 1.1f;
-rockets[r].z = bot_z + rockets[r].vz * 1.4f;
-rockets[r].active = 1; break;
+rk->vx = dx_pl * inv * 0.55f;
+rk->vy = ((py - 0.3f) - (bot_y + 1.1f)) * inv * 0.55f;
+rk->vz = dz_pl * inv * 0.55f;
+rk->x = bot_x + rk->vx * 1.4f;
+rk->y = bot_y + 1.1f;
+rk->z = bot_z + rk->vz * 1.4f;
+rk->active = 1; break;
 }
 }
 } else if (dist_pl < (bot_class == 2 ? 6.0f : 22.0f)) {
@@ -1151,12 +1173,14 @@ bot_walk += 0.25f;
 float bfl = get_floor_y(bot_x, bot_y + 1.6f, bot_z, 1.6f);
 if (bfl > -9.0f) bot_y = bfl;
 for (int i = 0; i < 6; i++) {
-if (health_boxes[i].timer == 0 && fabsf(bot_x - health_boxes[i].x) < 1.4f && fabsf(bot_z - health_boxes[i].z) < 1.4f && bot_hp < bot_max_hp) {
+PickupBox* hb = health_boxes + i;
+PickupBox* ab = ammo_boxes + i;
+if (hb->timer == 0 && fabsf(bot_x - hb->x) < 1.4f && fabsf(bot_z - hb->z) < 1.4f && bot_hp < bot_max_hp) {
 bot_hp += bot_max_hp / 2; if (bot_hp > bot_max_hp) bot_hp = bot_max_hp;
-health_boxes[i].timer = 300;
+hb->timer = 300;
 }
-if (ammo_boxes[i].timer == 0 && fabsf(bot_x - ammo_boxes[i].x) < 1.4f && fabsf(bot_z - ammo_boxes[i].z) < 1.4f && bot_ammo < bot_max_ammo) {
-bot_ammo = bot_max_ammo; ammo_boxes[i].timer = 300;
+if (ab->timer == 0 && fabsf(bot_x - ab->x) < 1.4f && fabsf(bot_z - ab->z) < 1.4f && bot_ammo < bot_max_ammo) {
+bot_ammo = bot_max_ammo; ab->timer = 300;
 }
 }
 if (bot_team == 1) {
@@ -1178,25 +1202,29 @@ if (red_score >= 3) { win_team = 2; win_choice = 0; }
 }
 }
 for (int i = 0; i < 6; i++) {
-if (ammo_boxes[i].timer > 0) ammo_boxes[i].timer--;
-if (health_boxes[i].timer > 0) health_boxes[i].timer--;
+if ((ammo_boxes + i)->timer > 0) (ammo_boxes + i)->timer--;
+if ((health_boxes + i)->timer > 0) (health_boxes + i)->timer--;
 }
 if (banner_timer > 0) banner_timer--;
 for (int r = 0; r < 8; r++) {
-if (!rockets[r].active) continue;
-rockets[r].x += rockets[r].vx; rockets[r].y += rockets[r].vy; rockets[r].z += rockets[r].vz;
-int hit_bot = (bot_dead_timer == 0 && fabsf(rockets[r].x - bot_x) < 0.8f && fabsf(rockets[r].z - bot_z) < 0.8f && fabsf(rockets[r].y - (bot_y + 1.0f)) < 1.1f);
-if (hit_bot || rockets[r].y <= -0.95f || rockets[r].y >= 10.0f || check_collision(rockets[r].x, rockets[r].y + 0.2f, rockets[r].z, 0.4f, gates_open, 0)) {
-rockets[r].active = 0;
-for (int e = 0; e < 8; e++) if (explosions[e].timer == 0) { explosions[e] = (Explosion){ rockets[r].x, rockets[r].y, rockets[r].z, 15 }; break; }
+Rocket* rk = rockets + r;
+if (!rk->active) continue;
+rk->x += rk->vx; rk->y += rk->vy; rk->z += rk->vz;
+int hit_bot = (bot_dead_timer == 0 && fabsf(rk->x - bot_x) < 0.8f && fabsf(rk->z - bot_z) < 0.8f && fabsf(rk->y - (bot_y + 1.0f)) < 1.1f);
+if (hit_bot || rk->y <= -0.95f || rk->y >= 10.0f || check_collision(rk->x, rk->y + 0.2f, rk->z, 0.4f, gates_open, 0)) {
+rk->active = 0;
+for (int e = 0; e < 8; e++) {
+Explosion* ex = explosions + e;
+if (ex->timer == 0) { *ex = (Explosion){ rk->x, rk->y, rk->z, 15 }; break; }
+}
 if (bot_dead_timer == 0) {
-float bdx = bot_x - rockets[r].x, bdz = bot_z - rockets[r].z;
+float bdx = bot_x - rk->x, bdz = bot_z - rk->z;
 float bdist = sqrtf(bdx * bdx + bdz * bdz);
 if (bdist < 3.8f) bot_hp -= (int)(((3.8f - bdist) / 3.8f) * 95.0f);
 }
 if (dead_timer == 0) {
 float eye_h = crouched ? 1.05f : 1.7f;
-float dx_p = px - rockets[r].x, dy_p = (py - eye_h / 2.0f) - rockets[r].y, dz_p = pz - rockets[r].z;
+float dx_p = px - rk->x, dy_p = (py - eye_h / 2.0f) - rk->y, dz_p = pz - rk->z;
 float dist = sqrtf(dx_p * dx_p + dy_p * dy_p + dz_p * dz_p);
 if (dist < 4.5f) {
 float force = (4.5f - dist) / 4.5f;
@@ -1210,7 +1238,7 @@ hp -= (dmg < 15) ? 15 : dmg; hurt_flash = 10;
 }
 }
 }
-for (int e = 0; e < 8; e++) if (explosions[e].timer > 0) explosions[e].timer--;
+for (int e = 0; e < 8; e++) if ((explosions + e)->timer > 0) (explosions + e)->timer--;
 if (hp <= 0 && dead_timer == 0) {
 hp = 0; dead_timer = 600; scoped = 0;
 py = get_floor_y(px, py, pz, 1.05f) + 0.35f;
@@ -1232,8 +1260,14 @@ ScePspFVector3 cp = { -px, -py, -pz };
 sceGumTranslate(&cp);
 sceGumMatrixMode(GU_MODEL); sceGumLoadIdentity();
 if (current_map >= 1) draw_skybox(px, py, pz, current_map);
-for (int i = 0; i < map_count; i++) if (map_boxes[i].gate_team == 0) draw_subdivided_box(map_boxes[i].x, map_boxes[i].y, map_boxes[i].z, map_boxes[i].sx, map_boxes[i].sy, map_boxes[i].sz, map_boxes[i].ct, map_boxes[i].cs);
-for (int l = 0; l < 2; l++) draw_resupply_locker(lockers[l].x, lockers[l].y, lockers[l].z, lockers[l].team);
+for (int i = 0; i < map_count; i++) {
+MapBox* b = map_boxes + i;
+if (b->gate_team == 0) draw_subdivided_box(b->x, b->y, b->z, b->sx, b->sy, b->sz, b->ct, b->cs);
+}
+for (int l = 0; l < 2; l++) {
+Locker* lk = lockers + l;
+draw_resupply_locker(lk->x, lk->y, lk->z, lk->team);
+}
 if (!blu_intel_stolen) draw_intel_briefcase(intel_blu_x, intel_blu_y, intel_blu_z, 1);
 if (!red_intel_stolen) draw_intel_briefcase(intel_red_x, intel_red_y, intel_red_z, 2);
 if (bot_dead_timer == 0) {
@@ -1246,11 +1280,22 @@ if (bot_has_intel) draw_intel_briefcase(0.0f, 1.25f, 0.25f, (bot_team == 1) ? 2 
 sceGumPopMatrix();
 }
 for (int i = 0; i < 6; i++) {
-if (ammo_boxes[i].timer == 0) draw_spinning_ammo(ammo_boxes[i].x, ammo_boxes[i].y, ammo_boxes[i].z, pickup_spin);
-if (health_boxes[i].timer == 0) draw_spinning_health(health_boxes[i].x, health_boxes[i].y, health_boxes[i].z, pickup_spin);
+PickupBox* ab = ammo_boxes + i;
+PickupBox* hb = health_boxes + i;
+if (ab->timer == 0) draw_spinning_ammo(ab->x, ab->y, ab->z, pickup_spin);
+if (hb->timer == 0) draw_spinning_health(hb->x, hb->y, hb->z, pickup_spin);
 }
-for (int r = 0; r < 8; r++) if (rockets[r].active) draw_3d_box(rockets[r].x, rockets[r].y, rockets[r].z, 0.25f, 0.25f, 0.25f, 0xFF33AAFF, 0xFF2244FF);
-for (int e = 0; e < 8; e++) if (explosions[e].timer > 0) { float sz = (16 - explosions[e].timer) * 0.16f; draw_3d_box(explosions[e].x, explosions[e].y, explosions[e].z, sz, sz, sz, 0xFF44EEFF, 0xFF1155FF); }
+for (int r = 0; r < 8; r++) {
+Rocket* rk = rockets + r;
+if (rk->active) draw_3d_box(rk->x, rk->y, rk->z, 0.25f, 0.25f, 0.25f, 0xFF33AAFF, 0xFF2244FF);
+}
+for (int e = 0; e < 8; e++) {
+Explosion* ex = explosions + e;
+if (ex->timer > 0) {
+float sz = (16 - ex->timer) * 0.16f;
+draw_3d_box(ex->x, ex->y, ex->z, sz, sz, sz, 0xFF44EEFF, 0xFF1155FF);
+}
+}
 if (sniper_trace > 0) {
 for (int s = 1; s <= 14; s++) {
 float t = (float)s / 14.0f;
@@ -1259,9 +1304,10 @@ draw_3d_box(trace_x1 + (trace_x2 - trace_x1) * t, trace_y1 + (trace_y2 - trace_y
 }
 sceGuEnable(GU_BLEND); sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 for (int i = 0; i < map_count; i++) {
-if (map_boxes[i].gate_team != 0) {
-if (map_boxes[i].gate_team != player_team || !gates_open) {
-draw_3d_box(map_boxes[i].x, map_boxes[i].y, map_boxes[i].z, map_boxes[i].sx, map_boxes[i].sy, map_boxes[i].sz, map_boxes[i].ct, map_boxes[i].cs);
+MapBox* b = map_boxes + i;
+if (b->gate_team != 0) {
+if (b->gate_team != player_team || !gates_open) {
+draw_3d_box(b->x, b->y, b->z, b->sx, b->sy, b->sz, b->ct, b->cs);
 }
 }
 }
