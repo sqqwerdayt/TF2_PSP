@@ -121,15 +121,13 @@ void draw_rect(short x, short y, short w, short h, unsigned int color) {
 int main() {
     unsigned int* list = (unsigned int*)memalign(16, 16384 * sizeof(unsigned int));
 
-    void* fbp0 = (void*)0;
-    void* fbp1 = (void*)(BUF_WIDTH * SCR_HEIGHT * 4);
-    void* zbp  = (void*)(BUF_WIDTH * SCR_HEIGHT * 8);
-
+    pspDebugScreenInit();
     sceGuInit();
+
     sceGuStart(GU_DIRECT, list);
-    sceGuDrawBuffer(GU_PSM_8888, fbp0, BUF_WIDTH);
-    sceGuDispBuffer(SCR_WIDTH, SCR_HEIGHT, fbp1, BUF_WIDTH);
-    sceGuDepthBuffer(zbp, BUF_WIDTH);
+    sceGuDrawBuffer(GU_PSM_8888, (void*)0, BUF_WIDTH);
+    sceGuDispBuffer(SCR_WIDTH, SCR_HEIGHT, (void*)(BUF_WIDTH * SCR_HEIGHT * 4), BUF_WIDTH);
+    sceGuDepthBuffer((void*)(BUF_WIDTH * SCR_HEIGHT * 8), BUF_WIDTH);
     sceGuOffset(2048 - (SCR_WIDTH / 2), 2048 - (SCR_HEIGHT / 2));
     sceGuViewport(2048, 2048, SCR_WIDTH, SCR_HEIGHT);
     sceGuScissor(0, 0, SCR_WIDTH, SCR_HEIGHT);
@@ -140,8 +138,6 @@ int main() {
     sceDisplayWaitVblankStart();
     sceGuDisplay(GU_TRUE);
 
-    pspDebugScreenInitEx((void*)(0x44000000), PSP_DISPLAY_PIXEL_FORMAT_8888, 0);
-
     Texture* tex_loading = load_texture("loading.png");
     Texture* tex_menu    = load_texture("menu.png");
 
@@ -150,7 +146,7 @@ int main() {
     int top_btn = 0;
     int modal = 0;
     int exit_choice = 1;
-    int frame = 0;
+    void* fb = (void*)0;
 
     SceCtrlData pad, old_pad;
     sceCtrlReadBufferPositive(&old_pad, 1);
@@ -159,10 +155,6 @@ int main() {
         sceCtrlReadBufferPositive(&pad, 1);
         unsigned int pressed = pad.Buttons & ~old_pad.Buttons;
         old_pad = pad;
-
-        unsigned int draw_offset = (frame == 0) ? 0 : (BUF_WIDTH * SCR_HEIGHT * 4);
-        pspDebugScreenSetBase((unsigned int*)(0x44000000 + draw_offset));
-        pspDebugScreenEnableBackColor(0);
 
         sceGuStart(GU_DIRECT, list);
         sceGuClearColor(0xFF000000);
@@ -173,6 +165,8 @@ int main() {
             sceGuFinish();
             sceGuSync(0, 0);
 
+            pspDebugScreenSetBase((unsigned int*)(0x44000000 + (unsigned int)fb));
+            pspDebugScreenEnableBackColor(0);
             pspDebugScreenSetTextColor(COL_WHITE);
             pspDebugScreenSetXY(28, 30);
             pspDebugScreenPrintf("Zagruzka...");
@@ -213,6 +207,9 @@ int main() {
             sceGuFinish();
             sceGuSync(0, 0);
 
+            pspDebugScreenSetBase((unsigned int*)(0x44000000 + (unsigned int)fb));
+            pspDebugScreenEnableBackColor(0);
+
             pspDebugScreenSetTextColor(COL_WHITE);
             pspDebugScreenSetXY(2, 1);
             pspDebugScreenPrintf("TEAM FORTRESS 2");
@@ -248,11 +245,11 @@ int main() {
 
                 pspDebugScreenSetTextColor(COL_WHITE);
                 pspDebugScreenSetXY(16, 13);
-                pspDebugScreenPrintf("> ctf_turbine  [24 igroka]");
+                pspDebugScreenPrintf("> ctf_turbine  (24 igroka)");
 
                 pspDebugScreenSetTextColor(COL_GRAY);
                 pspDebugScreenSetXY(15, 24);
-                pspDebugScreenPrintf("[X] VYBRAT     [O] ZAKRYT");
+                pspDebugScreenPrintf("(X) VYBRAT     (O) ZAKRYT");
 
                 if (pressed & PSP_CTRL_CIRCLE) {
                     modal = 0;
@@ -291,8 +288,7 @@ int main() {
         }
 
         sceDisplayWaitVblankStart();
-        sceGuSwapBuffers();
-        frame = 1 - frame;
+        fb = sceGuSwapBuffers();
     }
 
     sceGuTerm();
