@@ -63,7 +63,6 @@ void build_turbine_map() {
     unsigned int ceil_c = 0xFF4A4D52, turb_t = 0xFF50555C, turb_s = 0xFF35383D, met = 0xFF7A828A;
     unsigned int gate_c = 0xCC22AAFF;
 
-    // 1. Center Turbine Room
     add_box(0, -0.5f, 0, 28, 1, 32, flr, w_neu, 0);
     add_box(0, 9.5f, 0, 28, 1, 32, ceil_c, ceil_c, 0);
     add_box(-14.5f, 4.5f, 0, 1, 10, 32, w_neu, w_neu, 0);
@@ -94,7 +93,6 @@ void build_turbine_map() {
     add_box(9.0f, 4.5f, 16.0f, 10, 9, 1, w_red, w_red, 0);
     add_box(0.0f, 6.8f, 16.0f, 8, 4.4f, 1, w_red, w_red, 0);
 
-    // 2. BLU Base & Spawn Room
     add_box(0, -0.5f, -29, 28, 1, 26, flr, w_blu, 0);
     add_box(0, 8.5f, -29, 28, 1, 26, ceil_c, ceil_c, 0);
     add_box(-14.5f, 4.0f, -29, 1, 9, 26, w_blu, w_blu, 0);
@@ -107,12 +105,10 @@ void build_turbine_map() {
     add_box(-9.5f, 4.0f, -34.0f, 9, 8, 1, w_blu, w_blu, 0);
     add_box(-5.0f, 2.2f, -28.0f, 0.6f, 4.4f, 4.0f, gate_c, gate_c, 1);
 
-    // BLU Intel Room & Capture Zone Pad
     add_box(8.0f, 4.0f, -31.0f, 12, 8, 1, w_blu, w_blu, 0);
     add_box(8.0f, 0.5f, -38.0f, 3.0f, 1.0f, 1.6f, met, w_neu, 0);
     add_box(8.0f, 0.02f, -38.0f, 5.2f, 0.04f, 3.8f, COL_BLU, COL_DARK, 0);
 
-    // 3. RED Base & Spawn Room
     add_box(0, -0.5f, 29, 28, 1, 26, flr, w_red, 0);
     add_box(0, 8.5f, 29, 28, 1, 26, ceil_c, ceil_c, 0);
     add_box(-14.5f, 4.0f, 29, 1, 9, 26, w_red, w_red, 0);
@@ -125,7 +121,6 @@ void build_turbine_map() {
     add_box(9.5f, 4.0f, 34.0f, 9, 8, 1, w_red, w_red, 0);
     add_box(5.0f, 2.2f, 28.0f, 0.6f, 4.4f, 4.0f, gate_c, gate_c, 1);
 
-    // RED Intel Room & Capture Zone Pad
     add_box(-8.0f, 4.0f, 31.0f, 12, 8, 1, w_red, w_red, 0);
     add_box(-8.0f, 0.5f, 38.0f, 3.0f, 1.0f, 1.6f, met, w_neu, 0);
     add_box(-8.0f, 0.02f, 38.0f, 5.2f, 0.04f, 3.8f, COL_RED, COL_DARK, 0);
@@ -215,11 +210,11 @@ void draw_subdivided_box(float cx, float cy, float cz, float sx, float sy, float
     float start_z = cz - (sz / 2.0f) + (step_z / 2.0f);
     for (int ix = 0; ix < nx; ix++) {
         for (int iz = 0; iz < nz; iz++) {
+            draw_3d_box(start_x + ix * step_x, cy, start_z + iz * step_z, step_x, sy, step_z, ct, cs);
+        }
+    }
+}
 
-draw_3d_box(start_x + ix * step_x, cy, start_z + iz * step_z, step_x, sy, step_z, ct, cs);
-}
-}
-}
 void draw_intel_briefcase(float x, float y, float z, int team) {
 unsigned int c_main = (team == 1) ? COL_BLU : COL_RED;
 unsigned int c_dark = (team == 1) ? 0xFF884828 : 0xFF282888;
@@ -230,10 +225,12 @@ draw_3d_box(x, y + 0.02f, z, 0.88f, 0.06f, 0.14f, 0xFFEEEEEE, 0xFFAAAAAA);
 void draw_scout_viewmodel(int team, float bob_time, float recoil, int flash) {
 sceGumMatrixMode(GU_VIEW); sceGumLoadIdentity();
 sceGumMatrixMode(GU_MODEL); sceGumLoadIdentity();
-ScePspFVector3 pos = { 0.24f + cosf(bob_time)0.015f, -0.22f - fabsf(sinf(bob_time))0.015f + recoil0.04f, -0.45f + recoil0.12f };
+float bx = cosf(bob_time) / 65.0f;
+float by = fabsf(sinf(bob_time)) / 65.0f;
+ScePspFVector3 pos = { 0.24f + bx, -0.22f - by + (recoil / 25.0f), -0.45f + (recoil / 8.0f) };
 sceGumTranslate(&pos);
 sceGumRotateY(0.12f);
-sceGumRotateX(recoil * 0.35f);
+sceGumRotateX(recoil / 3.0f);
 unsigned int sl = (team == 1) ? COL_BLU : COL_RED, sk = 0xFF8CB4E0, wr = 0xFFE5E5E5, wd = 0xFF2B4C7E, mt = 0xFF454545;
 draw_3d_box(0.06f,-0.06f,0.22f,0.08f,0.08f,0.18f,sl,sl);
 draw_3d_box(0.05f,-0.05f,0.08f,0.06f,0.06f,0.14f,sk,sk);
@@ -316,15 +313,14 @@ int state = 0, timer = 0, top_btn = 0, modal = 0, mode_choice = 0, exit_choice =
 int door_choice = 0, player_team = 1, class_choice = 0, jumps_left = 2;
 int ammo_clip = 6, ammo_res = 32, fire_cd = 0, reload_cd = 0, flash_timer = 0;
 int setup_frames = 3600;
-// CTF Intel & Score State
 int blu_intel_stolen = 0;
 int red_intel_stolen = 0;
 int blu_score = 0;
 int red_score = 0;
 int banner_timer = 0;
-int banner_type = 0; // 1 = Stole enemy intel, 2 = Captured point
-int win_team = 0;    // 1 = BLU won, 2 = RED won
-int win_choice = 0;  // 0 = Replay, 1 = Menu
+int banner_type = 0;
+int win_team = 0;
+int win_choice = 0;
 float px = 0.0f, py = 1.7f, pz = 0.0f, vy = 0.0f, yaw = 0.0f, pitch = 0.0f, bob = 0.0f, recoil = 0.0f;
 void* fb = (void*)0;
 SceCtrlData pad, old_pad;
@@ -457,8 +453,8 @@ if (win_team == 0) {
 if (setup_frames > 0) setup_frames--;
 int gates_open = (setup_frames == 0) ? 1 : 0;
 int ax = (int)pad.Lx - 128, ay = (int)pad.Ly - 128;
-if (abs(ax) > 18) yaw -= (float)ax * 0.00045f;
-if (abs(ay) > 18) pitch -= (float)ay * 0.00035f;
+if (abs(ax) > 18) yaw -= (float)ax / 2200.0f;
+if (abs(ay) > 18) pitch -= (float)ay / 2800.0f;
 if (pitch > 1.2f) pitch = 1.2f;
 if (pitch < -1.2f) pitch = -1.2f;
 float sp = 0.16f, fx = -sinf(yaw), fz = -cosf(yaw), rx = cosf(yaw), rz = -sinf(yaw);
@@ -504,7 +500,6 @@ ammo_clip += need;
 ammo_res -= need;
 }
 }
-// Ammo Boxes Pickup
 for (int i = 0; i < 6; i++) {
 AmmoBox* ab = ammo_boxes + i;
 if (ab->timer > 0) {
@@ -518,16 +513,12 @@ ab->timer = 300;
 }
 }
 }
-// CTF Intel Steal & Capture Logic
-// BLU Intel Desk is at (8.0f, -38.0f), RED Intel Desk is at (-8.0f, 38.0f)
 if (player_team == 1) {
-// BLU Player steals RED Intel
 if (!red_intel_stolen && fabsf(px - (-8.0f)) < 2.2f && fabsf(pz - 38.0f) < 2.2f) {
 red_intel_stolen = 1;
 banner_type = 1;
 banner_timer = 210;
 }
-// BLU Player captures RED Intel on BLU Desk
 if (red_intel_stolen && fabsf(px - 8.0f) < 2.5f && fabsf(pz - (-38.0f)) < 2.5f) {
 red_intel_stolen = 0;
 blu_score++;
@@ -536,13 +527,11 @@ banner_timer = 210;
 if (blu_score >= 3) { win_team = 1; win_choice = 0; }
 }
 } else {
-// RED Player steals BLU Intel
 if (!blu_intel_stolen && fabsf(px - 8.0f) < 2.2f && fabsf(pz - (-38.0f)) < 2.2f) {
 blu_intel_stolen = 1;
 banner_type = 1;
 banner_timer = 210;
 }
-// RED Player captures BLU Intel on RED Desk
 if (blu_intel_stolen && fabsf(px - (-8.0f)) < 2.5f && fabsf(pz - 38.0f) < 2.5f) {
 blu_intel_stolen = 0;
 red_score++;
@@ -569,7 +558,6 @@ MapBox* b = map_boxes + i;
 if (b->is_gate) continue;
 draw_subdivided_box(b->x, b->y, b->z, b->sx, b->sy, b->sz, b->ct, b->cs);
 }
-// Render BLU & RED Briefcases on desks if not currently stolen
 if (!blu_intel_stolen) draw_intel_briefcase(8.0f, 1.18f, -38.0f, 1);
 if (!red_intel_stolen) draw_intel_briefcase(-8.0f, 1.18f, 38.0f, 2);
 for (int i = 0; i < 6; i++) {
@@ -590,17 +578,14 @@ sceGuDisable(GU_BLEND);
 }
 sceGuClear(GU_DEPTH_BUFFER_BIT);
 draw_scout_viewmodel(player_team, bob, recoil, flash_timer);
-// Top-Center Timer & CTF Scoreboard (BLU 0 : 0 RED)
 draw_rect(164, 4, 42, 18, COL_BLU);
 draw_rect(206, 4, 68, 18, COL_PANEL);
 draw_rect(274, 4, 42, 18, COL_RED);
 draw_rect(206, 4, 68, 2, gates_open ? 0xFF33CC55 : COL_ORANGE);
-// Bottom-Left HUD: HP & Ammo
 draw_rect(10, 224, 92, 38, COL_PANEL);
 draw_rect(10, 224, 92, 3, (player_team == 1) ? COL_BLU : COL_RED);
 draw_rect(108, 224, 108, 38, COL_PANEL);
 draw_rect(108, 224, 108, 3, COL_ORANGE);
-// Bottom-Center Intel Status & Banner Notification
 if (red_intel_stolen || blu_intel_stolen) {
 draw_rect(226, 238, 244, 24, COL_PANEL);
 draw_rect(226, 238, 244, 2, (player_team == 1) ? COL_RED : COL_BLU);
@@ -609,7 +594,6 @@ if (banner_timer > 0) {
 draw_rect(80, 194, 320, 22, COL_PANEL);
 draw_rect(80, 194, 320, 2, COL_ORANGE);
 }
-// Match End Screen (when score reaches 3)
 if (win_team > 0) {
 draw_rect(110, 74, 260, 120, COL_PANEL);
 draw_rect(110, 74, 260, 3, (win_team == 1) ? COL_BLU : COL_RED);
@@ -619,7 +603,6 @@ draw_rect(248, 150, 100, 24, (win_choice == 1) ? COL_ORANGE : COL_DARKBTN);
 sceGuFinish(); sceGuSync(0, 0);
 pspDebugScreenSetBase((u32*)(0x44000000 + (unsigned int)fb));
 pspDebugScreenEnableBackColor(0);
-// Top Score & Timer Text
 pspDebugScreenSetTextColor(COL_WHITE);
 pspDebugScreenSetXY(24, 1); pspDebugScreenPrintf("BLU:%d", blu_score);
 pspDebugScreenSetXY(40, 1); pspDebugScreenPrintf("RED:%d", red_score);
