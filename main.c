@@ -9,17 +9,13 @@
 #include <string.h>
 #include <math.h>
 
-int sceDveDevSetDisplayMode(int unk, int mode1, int mode2) {
-    return -1;
-}
-
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
 PSP_MODULE_INFO("TF2_PSP", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 
-#define BUF_WIDTH 768
+#define BUF_WIDTH 512
 #define SCR_WIDTH 480
 #define SCR_HEIGHT 272
 
@@ -32,10 +28,6 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 #define COL_BORDER 0xFF4A4E54
 #define COL_BLU 0xFFD07030
 #define COL_RED 0xFF3535D0
-
-int out_w = 480;
-int out_h = 272;
-int tv_fullscreen = 0;
 
 typedef struct { float u, v; short x, y, z; } TexVertex;
 typedef struct { unsigned int color; short x, y, z; } ColorVertex;
@@ -55,45 +47,6 @@ float spawn_blu_x = -10.5f, spawn_blu_z = -28.0f, spawn_blu_yaw = -1.5708f;
 float spawn_red_x = 10.5f, spawn_red_z = 28.0f, spawn_red_yaw = 1.5708f;
 float intel_blu_x = 8.0f, intel_blu_y = 1.18f, intel_blu_z = -38.0f;
 float intel_red_x = -8.0f, intel_red_y = 1.18f, intel_red_z = 38.0f;
-
-short sx_scale(short x) { return (short)(((int)x * out_w) / SCR_WIDTH); }
-short sy_scale(short y) { return (short)(((int)y * out_h) / SCR_HEIGHT); }
-
-void apply_video_mode(int enable_tv, unsigned int* list) {
-    sceGuSync(0, 0);
-    sceDisplayWaitVblankStart();
-    if (enable_tv) {
-        if (sceDveDevSetDisplayMode(0, 0x1d1, 0x1d2) == 0) {
-            out_w = 720;
-            out_h = 480;
-            tv_fullscreen = 1;
-            sceDisplaySetMode(0, out_w, out_h);
-            sceDisplaySetFrameBuf((void*)0x44000000, BUF_WIDTH, PSP_DISPLAY_PIXEL_FORMAT_8888, 1);
-        } else {
-            out_w = 480;
-            out_h = 272;
-            tv_fullscreen = 0;
-        }
-    } else {
-        sceDveDevSetDisplayMode(0, 0, 0);
-        out_w = 480;
-        out_h = 272;
-        tv_fullscreen = 0;
-        sceDisplaySetMode(0, out_w, out_h);
-        sceDisplaySetFrameBuf((void*)0x44000000, BUF_WIDTH, PSP_DISPLAY_PIXEL_FORMAT_8888, 1);
-    }
-
-    sceGuStart(GU_DIRECT, list);
-    sceGuDrawBuffer(GU_PSM_8888, (void*)0, BUF_WIDTH);
-    sceGuDispBuffer(out_w, out_h, (void*)(BUF_WIDTH * 480 * 4), BUF_WIDTH);
-    sceGuDepthBuffer((void*)(BUF_WIDTH * 480 * 8), BUF_WIDTH);
-    sceGuOffset(2048 - (out_w / 2), 2048 - (out_h / 2));
-    sceGuViewport(2048, 2048, out_w, out_h);
-    sceGuScissor(0, 0, out_w, out_h);
-    sceGuEnable(GU_SCISSOR_TEST);
-    sceGuFinish();
-    sceGuSync(0, 0);
-}
 
 void add_box(float x, float y, float z, float sx, float sy, float sz, unsigned int ct, unsigned int cs, int gate) {
     if (map_count >= 130 || !map_boxes) return;
@@ -239,34 +192,41 @@ void build_2fort_map() {
 
     add_box(7.0f, 4.0f, -31.0f, 14, 8, 1, blu_w, blu_w, 0);
     add_box(8.0f, 0.5f, -38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
-add_box(8.0f, 0.02f, -38.0f, 5.2f, 0.04f, 3.8f, COL_BLU, COL_DARK, 0);
-add_box(0, -0.5f, 27, 32, 1, 34, conc, red_w, 0);
-add_box(-16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
-add_box(16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
-add_box(0, 4.5f, 44.5f, 32, 11, 1, red_w, red_w, 0);
-add_box(-9.5f, 2.0f, 10.5f, 13, 4, 1, red_w, red_w, 0);
-add_box(9.5f, 2.0f, 10.5f, 13, 4, 1, red_w, red_w, 0);
-add_box(0, 3.2f, 12.5f, 32, 0.4f, 4.5f, wood_t, red_w, 0);
-add_box(-8.0f, 3.9f, 10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
-add_box(8.0f, 3.9f, 10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
-for (int s = 0; s < 8; s++) {
-add_box(-12.5f, 0.2f + s * 0.4f, 21.0f - s * 0.7f, 4.0f, 0.4f, 0.8f, wood_t, wood_s, 0);
+    add_box(8.0f, 0.02f, -38.0f, 5.2f, 0.04f, 3.8f, COL_BLU, COL_DARK, 0);
+
+    add_box(0, -0.5f, 27, 32, 1, 34, conc, red_w, 0);
+    add_box(-16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
+    add_box(16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
+    add_box(0, 4.5f, 44.5f, 32, 11, 1, red_w, red_w, 0);
+
+    add_box(-9.5f, 2.0f, 10.5f, 13, 4, 1, red_w, red_w, 0);
+    add_box(9.5f, 2.0f, 10.5f, 13, 4, 1, red_w, red_w, 0);
+    add_box(0, 3.2f, 12.5f, 32, 0.4f, 4.5f, wood_t, red_w, 0);
+    add_box(-8.0f, 3.9f, 10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
+    add_box(8.0f, 3.9f, 10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
+
+    for (int s = 0; s < 8; s++) {
+        add_box(-12.5f, 0.2f + s * 0.4f, 21.0f - s * 0.7f, 4.0f, 0.4f, 0.8f, wood_t, wood_s, 0);
+    }
+
+    add_box(5.5f, 4.0f, 20.0f, 1, 8, 8, red_w, red_w, 0);
+    add_box(5.5f, 6.2f, 25.5f, 1, 3.6f, 3, red_w, red_w, 0);
+    add_box(5.5f, 4.0f, 29.0f, 1, 8, 4, red_w, red_w, 0);
+    add_box(10.5f, 4.0f, 31.0f, 11, 8, 1, red_w, red_w, 0);
+    add_box(5.5f, 2.2f, 25.5f, 0.6f, 4.4f, 3.0f, gate_c, gate_c, 1);
+
+    add_box(-7.0f, 4.0f, 31.0f, 14, 8, 1, red_w, red_w, 0);
+    add_box(-8.0f, 0.5f, 38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
+    add_box(-8.0f, 0.02f, 38.0f, 5.2f, 0.04f, 3.8f, COL_RED, COL_DARK, 0);
+
+    set_ammo(0, -6.5f, -0.65f, 0.0f);
+    set_ammo(1, 6.5f, -0.65f, 0.0f);
+    set_ammo(2, -12.0f, 3.75f, -12.5f);
+    set_ammo(3, 12.0f, 3.75f, 12.5f);
+    set_ammo(4, 4.5f, 0.35f, -38.0f);
+    set_ammo(5, -4.5f, 0.35f, 38.0f);
 }
-add_box(5.5f, 4.0f, 20.0f, 1, 8, 8, red_w, red_w, 0);
-add_box(5.5f, 6.2f, 25.5f, 1, 3.6f, 3, red_w, red_w, 0);
-add_box(5.5f, 4.0f, 29.0f, 1, 8, 4, red_w, red_w, 0);
-add_box(10.5f, 4.0f, 31.0f, 11, 8, 1, red_w, red_w, 0);
-add_box(5.5f, 2.2f, 25.5f, 0.6f, 4.4f, 3.0f, gate_c, gate_c, 1);
-add_box(-7.0f, 4.0f, 31.0f, 14, 8, 1, red_w, red_w, 0);
-add_box(-8.0f, 0.5f, 38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
-add_box(-8.0f, 0.02f, 38.0f, 5.2f, 0.04f, 3.8f, COL_RED, COL_DARK, 0);
-set_ammo(0, -6.5f, -0.65f, 0.0f);
-set_ammo(1, 6.5f, -0.65f, 0.0f);
-set_ammo(2, -12.0f, 3.75f, -12.5f);
-set_ammo(3, 12.0f, 3.75f, 12.5f);
-set_ammo(4, 4.5f, 0.35f, -38.0f);
-set_ammo(5, -4.5f, 0.35f, 38.0f);
-}
+
 void build_selected_map(int m) {
 if (!map_boxes) map_boxes = (MapBox*)malloc(130 * sizeof(MapBox));
 if (!ammo_boxes) ammo_boxes = (AmmoBox*)malloc(6 * sizeof(AmmoBox));
@@ -299,11 +259,11 @@ sceGuTexImage(0, 512, 256, 512, (void*)((unsigned int)tex->data | 0x40000000));
 sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
 sceGuTexFilter(GU_LINEAR, GU_LINEAR);
 float mu = (float)tex->width / 512.0f, mv = (float)tex->height / 256.0f;
-for (int x = 0; x < out_w; x += 64) {
-int w = (x + 64 > out_w) ? (out_w - x) : 64;
+for (int x = 0; x < SCR_WIDTH; x += 64) {
+int w = (x + 64 > SCR_WIDTH) ? (SCR_WIDTH - x) : 64;
 TexVertex* v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-v->u = ((float)x / out_w) * mu; v->v = 0.0f; v->x = x; v->y = 0; v->z = 0;
-(v + 1)->u = ((float)(x + w) / out_w) * mu; (v + 1)->v = mv; (v + 1)->x = x + w; (v + 1)->y = out_h; (v + 1)->z = 0;
+v->u = ((float)x / SCR_WIDTH) * mu; v->v = 0.0f; v->x = x; v->y = 0; v->z = 0;
+(v + 1)->u = ((float)(x + w) / SCR_WIDTH) * mu; (v + 1)->v = mv; (v + 1)->x = x + w; (v + 1)->y = SCR_HEIGHT; (v + 1)->z = 0;
 sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
 }
 }
@@ -311,8 +271,8 @@ void draw_rect(short x, short y, short w, short h, unsigned int color) {
 sceGuDisable(GU_TEXTURE_2D); sceGuDisable(GU_DEPTH_TEST); sceGuEnable(GU_BLEND);
 sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 ColorVertex* v = (ColorVertex*)sceGuGetMemory(2 * sizeof(ColorVertex));
-v->color = color; v->x = sx_scale(x); v->y = sy_scale(y); v->z = 0;
-(v + 1)->color = color; (v + 1)->x = sx_scale(x + w); (v + 1)->y = sy_scale(y + h); (v + 1)->z = 0;
+v->color = color; v->x = x; v->y = y; v->z = 0;
+(v + 1)->color = color; (v + 1)->x = x + w; (v + 1)->y = y + h; (v + 1)->z = 0;
 sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
 }
 void set_v3(Vertex3D* v, int i, unsigned int c, float x, float y, float z) {
@@ -443,24 +403,19 @@ if (i == 6) return "7. MEDIC (LOCKED)";
 if (i == 7) return "8. SNIPER (LOCKED)";
 return "9. SPY (LOCKED)";
 }
-void txt_xy(int x, int y) {
-int tx = tv_fullscreen ? ((x * 90) / 60) : x;
-int ty = tv_fullscreen ? ((y * 60) / 34) : y;
-pspDebugScreenSetXY(tx, ty);
-}
 int main() {
     unsigned int* list = (unsigned int*)memalign(16, 131072 * sizeof(unsigned int));
     pspDebugScreenInit();
-    sceDisplaySetMode(0, out_w, out_h);
+    sceDisplaySetMode(0, SCR_WIDTH, SCR_HEIGHT);
     sceDisplaySetFrameBuf((void*)0x44000000, BUF_WIDTH, PSP_DISPLAY_PIXEL_FORMAT_8888, 1);
     sceGuInit();
     sceGuStart(GU_DIRECT, list);
     sceGuDrawBuffer(GU_PSM_8888, (void*)0, BUF_WIDTH);
-    sceGuDispBuffer(out_w, out_h, (void*)(BUF_WIDTH * 480 * 4), BUF_WIDTH);
-    sceGuDepthBuffer((void*)(BUF_WIDTH * 480 * 8), BUF_WIDTH);
-    sceGuOffset(2048 - (out_w / 2), 2048 - (out_h / 2));
-    sceGuViewport(2048, 2048, out_w, out_h);
-    sceGuScissor(0, 0, out_w, out_h);
+    sceGuDispBuffer(SCR_WIDTH, SCR_HEIGHT, (void*)(BUF_WIDTH * SCR_HEIGHT * 4), BUF_WIDTH);
+    sceGuDepthBuffer((void*)(BUF_WIDTH * SCR_HEIGHT * 8), BUF_WIDTH);
+    sceGuOffset(2048 - (SCR_WIDTH / 2), 2048 - (SCR_HEIGHT / 2));
+    sceGuViewport(2048, 2048, SCR_WIDTH, SCR_HEIGHT);
+    sceGuScissor(0, 0, SCR_WIDTH, SCR_HEIGHT);
     sceGuEnable(GU_SCISSOR_TEST);
     sceGuEnable(GU_CLIP_PLANES);
     sceGuDepthRange(65535, 0);
@@ -505,9 +460,9 @@ int main() {
             sceGuFinish(); sceGuSync(0, 0);
             pspDebugScreenSetBase((u32*)(0x44000000 + (unsigned int)fb));
             pspDebugScreenEnableBackColor(0); pspDebugScreenSetTextColor(COL_WHITE);
-            txt_xy(28, 30); pspDebugScreenPrintf("Zagruzka...");
+            pspDebugScreenSetXY(28, 30); pspDebugScreenPrintf("Zagruzka...");
             if (state == 2) {
-                txt_xy(22, 32);
+                pspDebugScreenSetXY(22, 32);
                 pspDebugScreenPrintf(current_map == 0 ? "Karta: ctf_turbine" : "Karta: ctf_2fort");
             }
             if (++timer > 150) { timer = 0; state = (state == 0) ? 1 : 3; }
@@ -531,20 +486,20 @@ int main() {
                 draw_rect(254, 144, 90, 24, (exit_choice == 1) ? COL_ORANGE : COL_DARKBTN);
             } else if (modal == 3) {
                 draw_rect(80, 68, 320, 136, COL_PANEL); draw_rect(80, 68, 320, 2, COL_ORANGE);
-                draw_rect(100, 112, 280, 28, COL_ORANGE);
+                draw_rect(185, 166, 110, 24, COL_ORANGE);
             }
 
             sceGuFinish(); sceGuSync(0, 0);
             pspDebugScreenSetBase((u32*)(0x44000000 + (unsigned int)fb));
             pspDebugScreenEnableBackColor(0); pspDebugScreenSetTextColor(COL_WHITE);
-            txt_xy(2, 1); pspDebugScreenPrintf("TEAM FORTRESS 2");
+            pspDebugScreenSetXY(2, 1); pspDebugScreenPrintf("TEAM FORTRESS 2");
             pspDebugScreenSetTextColor((top_btn == 0 && modal == 0) ? COL_WHITE : COL_GRAY);
-            txt_xy(48, 1); pspDebugScreenPrintf("IGRAT");
+            pspDebugScreenSetXY(48, 1); pspDebugScreenPrintf("IGRAT");
             pspDebugScreenSetTextColor((top_btn == 2 && modal == 0) ? COL_WHITE : COL_GRAY);
-            txt_xy(60, 1); pspDebugScreenPrintf("VYHOD");
+            pspDebugScreenSetXY(60, 1); pspDebugScreenPrintf("VYHOD");
             if (modal == 0) {
                 pspDebugScreenSetTextColor(top_btn == 1 ? COL_WHITE : COL_GRAY);
-                txt_xy(55, 31); pspDebugScreenPrintf("NASTROIKI");
+                pspDebugScreenSetXY(55, 31); pspDebugScreenPrintf("NASTROIKI");
             }
 
             if (modal == 0) {
@@ -558,17 +513,17 @@ int main() {
                     else { exit_choice = 1; modal = 2; }
                 }
             } else if (modal == 1) {
-                pspDebugScreenSetTextColor(COL_WHITE); txt_xy(35, 5); pspDebugScreenPrintf("VYBOR REZHIMA");
-                txt_xy(36, 9); pspDebugScreenPrintf("SVOBODNAYA IGRA");
+                pspDebugScreenSetTextColor(COL_WHITE); pspDebugScreenSetXY(35, 5); pspDebugScreenPrintf("VYBOR REZHIMA");
+                pspDebugScreenSetXY(36, 9); pspDebugScreenPrintf("SVOBODNAYA IGRA");
                 pspDebugScreenSetTextColor(mode_choice == 0 ? COL_WHITE : COL_GRAY);
-                txt_xy(36, 11); pspDebugScreenPrintf("Rezhim: Capture The Flag");
-                pspDebugScreenSetTextColor(COL_WHITE); txt_xy(36, 15); pspDebugScreenPrintf("TRENIROVKA");
+                pspDebugScreenSetXY(36, 11); pspDebugScreenPrintf("Rezhim: Capture The Flag");
+                pspDebugScreenSetTextColor(COL_WHITE); pspDebugScreenSetXY(36, 15); pspDebugScreenPrintf("TRENIROVKA");
                 pspDebugScreenSetTextColor(mode_choice == 1 ? COL_WHITE : COL_GRAY);
-                txt_xy(36, 17); pspDebugScreenPrintf("Match s botami (CTF)");
+                pspDebugScreenSetXY(36, 17); pspDebugScreenPrintf("Match s botami (CTF)");
                 pspDebugScreenSetTextColor(COL_ORANGE);
-                txt_xy(36, 23);
+                pspDebugScreenSetXY(36, 23);
                 pspDebugScreenPrintf(map_choice == 0 ? "KARTA: < ctf_turbine >" : "KARTA: < ctf_2fort >");
-                pspDebugScreenSetTextColor(COL_GRAY); txt_xy(36, 31); pspDebugScreenPrintf("(X) START    (O) ZAKRYT");
+                pspDebugScreenSetTextColor(COL_GRAY); pspDebugScreenSetXY(36, 31); pspDebugScreenPrintf("(X) START    (O) ZAKRYT");
 
                 if (pr & PSP_CTRL_UP) mode_choice = 0;
                 if (pr & PSP_CTRL_DOWN) mode_choice = 1;
@@ -581,25 +536,22 @@ int main() {
                     modal = 0; timer = 0; state = 2;
                 }
             } else if (modal == 2) {
-                pspDebugScreenSetTextColor(COL_WHITE); txt_xy(18, 12); pspDebugScreenPrintf("VY TOCHNO HOTITE VYITI?");
-                pspDebugScreenSetTextColor(exit_choice == 0 ? COL_WHITE : COL_GRAY); txt_xy(24, 19); pspDebugScreenPrintf("DA");
-                pspDebugScreenSetTextColor(exit_choice == 1 ? COL_WHITE : COL_GRAY); txt_xy(41, 19); pspDebugScreenPrintf("NET");
+                pspDebugScreenSetTextColor(COL_WHITE); pspDebugScreenSetXY(18, 12); pspDebugScreenPrintf("VY TOCHNO HOTITE VYITI?");
+                pspDebugScreenSetTextColor(exit_choice == 0 ? COL_WHITE : COL_GRAY); pspDebugScreenSetXY(24, 19); pspDebugScreenPrintf("DA");
+                pspDebugScreenSetTextColor(exit_choice == 1 ? COL_WHITE : COL_GRAY); pspDebugScreenSetXY(41, 19); pspDebugScreenPrintf("NET");
                 if (pr & PSP_CTRL_LEFT) exit_choice = 0;
                 if (pr & PSP_CTRL_RIGHT) exit_choice = 1;
                 if (pr & PSP_CTRL_CIRCLE) modal = 0;
                 if (pr & PSP_CTRL_CROSS) { if (exit_choice == 0) break; else modal = 0; }
             } else if (modal == 3) {
                 pspDebugScreenSetTextColor(COL_WHITE);
-                txt_xy(23, 10); pspDebugScreenPrintf("NASTROIKI TV (5 TYULPANOV)");
-                txt_xy(16, 15);
-                pspDebugScreenPrintf(tv_fullscreen ? "EKRAN: < TV FULLSCREEN 720x480 >" : "EKRAN: < PSP LCD 480x272 >");
+                pspDebugScreenSetXY(28, 10); pspDebugScreenPrintf("NASTROIKI IGRY");
                 pspDebugScreenSetTextColor(COL_GRAY);
-                txt_xy(15, 19); pspDebugScreenPrintf("Dlya TV podklyuchite 5-tyulpanny kabel");
-                txt_xy(19, 23); pspDebugScreenPrintf("(< / >) PEREKLYUCHIT   (O) NAZAD");
-                if ((pr & PSP_CTRL_LEFT) || (pr & PSP_CTRL_RIGHT) || (pr & PSP_CTRL_CROSS)) {
-                    apply_video_mode(1 - tv_fullscreen, list);
-                }
-                if (pr & PSP_CTRL_CIRCLE) modal = 0;
+                pspDebugScreenSetXY(17, 14); pspDebugScreenPrintf("Razreshenie: PSP LCD 480x272");
+                pspDebugScreenSetXY(17, 16); pspDebugScreenPrintf("Upravlenie: Analog + Knopki");
+                pspDebugScreenSetTextColor(COL_WHITE);
+                pspDebugScreenSetXY(29, 22); pspDebugScreenPrintf("(O) NAZAD");
+                if ((pr & PSP_CTRL_CIRCLE) || (pr & PSP_CTRL_CROSS)) modal = 0;
             }
         }
         else if (state == 3) {
@@ -611,19 +563,18 @@ int main() {
             sceGuFinish(); sceGuSync(0, 0);
             pspDebugScreenSetBase((u32*)(0x44000000 + (unsigned int)fb));
             pspDebugScreenEnableBackColor(0); pspDebugScreenSetTextColor(COL_WHITE);
-            txt_xy(20, 3); pspDebugScreenPrintf("VYBERITE KOMANDU (DVER)");
-            pspDebugScreenSetTextColor(door_choice == 0 ? COL_ORANGE : COL_GRAY); txt_xy(9, 29); pspDebugScreenPrintf("RANDOM");
-            pspDebugScreenSetTextColor(door_choice == 1 ? COL_ORANGE : COL_GRAY); txt_xy(32, 29); pspDebugScreenPrintf("BLU");
-            pspDebugScreenSetTextColor(door_choice == 2 ? COL_ORANGE : COL_GRAY); txt_xy(52, 29); pspDebugScreenPrintf("RED");
-            pspDebugScreenSetTextColor(COL_GRAY); txt_xy(18, 32); pspDebugScreenPrintf("(< / >) VYBOR    (X) VOITI");
-            if (pr & PSP_CTRL_LEFT) door_choice = (door_choice + 2) % 3;
+            pspDebugScreenSetXY(20, 3); pspDebugScreenPrintf("VYBERITE KOMANDU (DVER)");
+            pspDebugScreenSetTextColor(door_choice == 0 ? COL_ORANGE : COL_GRAY); pspDebugScreenSetXY(9, 29); pspDebugScreenPrintf("RANDOM");
+            pspDebugScreenSetTextColor(door_choice == 1 ? COL_ORANGE : COL_GRAY); pspDebugScreenSetXY(32, 29); pspDebugScreenPrintf("BLU");
+            pspDebugScreenSetTextColor(door_choice == 2 ? COL_ORANGE : COL_GRAY); pspDebugScreenSetXY(52, 29); pspDebugScreenPrintf("RED");
+pspDebugScreenSetTextColor(COL_GRAY); pspDebugScreenSetXY(18, 32); pspDebugScreenPrintf("(< / >) VYBOR    (X) VOITI");
+if (pr & PSP_CTRL_LEFT) door_choice = (door_choice + 2) % 3;
 if (pr & PSP_CTRL_RIGHT) door_choice = (door_choice + 1) % 3;
 if (pr & PSP_CTRL_CROSS) { player_team = (door_choice == 0) ? ((rand() % 2) + 1) : door_choice; class_choice = 0; state = 4; }
 }
 else if (state == 4) {
 sceGuClearColor(0xFF16181C); sceGuClear(GU_COLOR_BUFFER_BIT);
-draw_rect(0, 0, SCR_WIDTH, 26, (player_team
-== 1) ? COL_BLU : COL_RED);
+draw_rect(0, 0, SCR_WIDTH, 26, (player_team == 1) ? COL_BLU : COL_RED);
 for (int i = 0; i < 9; i++) {
 short bx = 18 + i * 50;
 int unlocked = (i == 0 || i == 1);
@@ -634,20 +585,20 @@ draw_rect(40, 150, 400, 86, COL_PANEL); draw_rect(40, 150, 400, 2, COL_WHITE);
 sceGuFinish(); sceGuSync(0, 0);
 pspDebugScreenSetBase((u32*)(0x44000000 + (unsigned int)fb));
 pspDebugScreenEnableBackColor(0); pspDebugScreenSetTextColor(COL_WHITE);
-txt_xy(2, 1); pspDebugScreenPrintf(player_team == 1 ? "KOMANDA: BLU | VYBOR NAEMNIKA" : "KOMANDA: RED | VYBOR NAEMNIKA");
-for (int i = 0; i < 9; i++) { pspDebugScreenSetTextColor(i == class_choice ? COL_WHITE : COL_GRAY); txt_xy(5 + i * 7, 11); pspDebugScreenPrintf("%d", i + 1); }
-pspDebugScreenSetTextColor(COL_WHITE); txt_xy(8, 20); pspDebugScreenPrintf("%s", get_class_name(class_choice));
+pspDebugScreenSetXY(2, 1); pspDebugScreenPrintf(player_team == 1 ? "KOMANDA: BLU | VYBOR NAEMNIKA" : "KOMANDA: RED | VYBOR NAEMNIKA");
+for (int i = 0; i < 9; i++) { pspDebugScreenSetTextColor(i == class_choice ? COL_WHITE : COL_GRAY); pspDebugScreenSetXY(5 + i * 7, 11); pspDebugScreenPrintf("%d", i + 1); }
+pspDebugScreenSetTextColor(COL_WHITE); pspDebugScreenSetXY(8, 20); pspDebugScreenPrintf("%s", get_class_name(class_choice));
 if (class_choice == 0) {
-pspDebugScreenSetTextColor(COL_GRAY); txt_xy(8, 23); pspDebugScreenPrintf("HP: 125 | SKOROST: 133%% | DOUBLE JUMP");
-txt_xy(8, 25); pspDebugScreenPrintf("Oruzhie: Scattergun (6 / 32)");
-pspDebugScreenSetTextColor(COL_WHITE); txt_xy(18, 31); pspDebugScreenPrintf("(X) IGRAT ZA SCOUT");
+pspDebugScreenSetTextColor(COL_GRAY); pspDebugScreenSetXY(8, 23); pspDebugScreenPrintf("HP: 125 | SKOROST: 133%% | DOUBLE JUMP");
+pspDebugScreenSetXY(8, 25); pspDebugScreenPrintf("Oruzhie: Scattergun (6 / 32)");
+pspDebugScreenSetTextColor(COL_WHITE); pspDebugScreenSetXY(18, 31); pspDebugScreenPrintf("(X) IGRAT ZA SCOUT");
 } else if (class_choice == 1) {
-pspDebugScreenSetTextColor(COL_GRAY); txt_xy(8, 23); pspDebugScreenPrintf("HP: 200 | SKOROST: 80%% | ROCKET JUMP");
-txt_xy(8, 25); pspDebugScreenPrintf("Oruzhie: Rocket Launcher (4 / 20)");
-pspDebugScreenSetTextColor(COL_WHITE); txt_xy(18, 31); pspDebugScreenPrintf("(X) IGRAT ZA SOLDIER");
+pspDebugScreenSetTextColor(COL_GRAY); pspDebugScreenSetXY(8, 23); pspDebugScreenPrintf("HP: 200 | SKOROST: 80%% | ROCKET JUMP");
+pspDebugScreenSetXY(8, 25); pspDebugScreenPrintf("Oruzhie: Rocket Launcher (4 / 20)");
+pspDebugScreenSetTextColor(COL_WHITE); pspDebugScreenSetXY(18, 31); pspDebugScreenPrintf("(X) IGRAT ZA SOLDIER");
 } else {
-pspDebugScreenSetTextColor(COL_DARK); txt_xy(8, 23); pspDebugScreenPrintf("Klass budet dobavlen v sleduyushih versiyah.");
-txt_xy(18, 31); pspDebugScreenPrintf("Vyberite 1. SCOUT ili 2. SOLDIER");
+pspDebugScreenSetTextColor(COL_DARK); pspDebugScreenSetXY(8, 23); pspDebugScreenPrintf("Klass budet dobavlen v sleduyushih versiyah.");
+pspDebugScreenSetXY(18, 31); pspDebugScreenPrintf("Vyberite 1. SCOUT ili 2. SOLDIER");
 }
 if (pr & PSP_CTRL_LEFT) class_choice = (class_choice + 8) % 9;
 if (pr & PSP_CTRL_RIGHT) class_choice = (class_choice + 1) % 9;
@@ -924,56 +875,56 @@ sceGuFinish(); sceGuSync(0, 0);
 pspDebugScreenSetBase((u32*)(0x44000000 + (unsigned int)fb));
 pspDebugScreenEnableBackColor(0);
 pspDebugScreenSetTextColor(COL_WHITE);
-txt_xy(24, 1); pspDebugScreenPrintf("BLU:%d", blu_score);
-txt_xy(40, 1); pspDebugScreenPrintf("RED:%d", red_score);
+pspDebugScreenSetXY(24, 1); pspDebugScreenPrintf("BLU:%d", blu_score);
+pspDebugScreenSetXY(40, 1); pspDebugScreenPrintf("RED:%d", red_score);
 int sec_left = (setup_frames + 59) / 60;
 pspDebugScreenSetTextColor(gates_open ? 0xFF33FF66 : COL_WHITE);
-txt_xy(31, 1);
+pspDebugScreenSetXY(31, 1);
 pspDebugScreenPrintf("%02d:%02d", sec_left / 60, sec_left % 60);
 pspDebugScreenSetTextColor(COL_WHITE);
-txt_xy(33, 16); pspDebugScreenPrintf("+");
-txt_xy(3, 29); pspDebugScreenPrintf(player_class == 0 ? "SCOUT" : "SOLDIER");
+pspDebugScreenSetXY(33, 16); pspDebugScreenPrintf("+");
+pspDebugScreenSetXY(3, 29); pspDebugScreenPrintf(player_class == 0 ? "SCOUT" : "SOLDIER");
 pspDebugScreenSetTextColor(hp < 50 ? 0xFF3333FF : COL_WHITE);
-txt_xy(3, 31); pspDebugScreenPrintf("HP: %d", hp);
+pspDebugScreenSetXY(3, 31); pspDebugScreenPrintf("HP: %d", hp);
 pspDebugScreenSetTextColor(COL_WHITE);
-txt_xy(17, 29); pspDebugScreenPrintf("AMMO");
+pspDebugScreenSetXY(17, 29); pspDebugScreenPrintf("AMMO");
 if (reload_cd > 0) {
 pspDebugScreenSetTextColor(COL_ORANGE);
-txt_xy(17, 31); pspDebugScreenPrintf("RELOAD...");
+pspDebugScreenSetXY(17, 31); pspDebugScreenPrintf("RELOAD...");
 } else {
-txt_xy(17, 31); pspDebugScreenPrintf("%d / %d", ammo_clip, ammo_res);
+pspDebugScreenSetXY(17, 31); pspDebugScreenPrintf("%d / %d", ammo_clip, ammo_res);
 }
 if (crouched) {
 pspDebugScreenSetTextColor(COL_GRAY);
-txt_xy(2, 26); pspDebugScreenPrintf("[CROUCH]");
+pspDebugScreenSetXY(2, 26); pspDebugScreenPrintf("[CROUCH]");
 }
 if (red_intel_stolen || blu_intel_stolen) {
 pspDebugScreenSetTextColor(COL_ORANGE);
-txt_xy(33, 31);
+pspDebugScreenSetXY(33, 31);
 pspDebugScreenPrintf("INTEL U VAS! NESITE NA BAZU!");
 }
 if (banner_timer > 0) {
 pspDebugScreenSetTextColor(COL_WHITE);
-txt_xy(13, 25);
+pspDebugScreenSetXY(13, 25);
 if (banner_type == 1) pspDebugScreenPrintf("MY ZAHVATILI VRAZHESKIE RAZVEDDANNYE!");
 else pspDebugScreenPrintf("RAZVEDDANNYE DOSTAVLENY! +1 BALL KOMANDE!");
 }
 if (!gates_open && win_team == 0) {
 pspDebugScreenSetTextColor(COL_ORANGE);
-txt_xy(27, 4);
+pspDebugScreenSetXY(27, 4);
 pspDebugScreenPrintf("SPAWN LOCKED");
 }
 if (win_team > 0) {
 pspDebugScreenSetTextColor(COL_WHITE);
-txt_xy(23, 11);
+pspDebugScreenSetXY(23, 11);
 pspDebugScreenPrintf(win_team == 1 ? "POBEDA KOMANDY BLU! (3:0)" : "POBEDA KOMANDY RED! (3:0)");
 pspDebugScreenSetTextColor(COL_GRAY);
-txt_xy(22, 13);
+pspDebugScreenSetXY(22, 13);
 pspDebugScreenPrintf("MATCH ZAVERSHEN!");
 pspDebugScreenSetTextColor(win_choice == 0 ? COL_WHITE : COL_GRAY);
-txt_xy(21, 20); pspDebugScreenPrintf("ZANOVO");
+pspDebugScreenSetXY(21, 20); pspDebugScreenPrintf("ZANOVO");
 pspDebugScreenSetTextColor(win_choice == 1 ? COL_WHITE : COL_GRAY);
-txt_xy(38, 20); pspDebugScreenPrintf("V MENU");
+pspDebugScreenSetXY(38, 20); pspDebugScreenPrintf("V MENU");
 if (pr & PSP_CTRL_LEFT) win_choice = 0;
 if (pr & PSP_CTRL_RIGHT) win_choice = 1;
 if (pr & PSP_CTRL_CROSS) {
