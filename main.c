@@ -165,7 +165,7 @@ int main() {
             sceGuFinish();
             sceGuSync(0, 0);
 
-            pspDebugScreenSetBase((unsigned int*)(0x44000000 + (unsigned int)fb));
+            pspDebugScreenSetBase((u32*)(0x44000000 + (unsigned int)fb));
             pspDebugScreenEnableBackColor(0);
             pspDebugScreenSetTextColor(COL_WHITE);
             pspDebugScreenSetXY(28, 30);
@@ -207,7 +207,7 @@ int main() {
             sceGuFinish();
             sceGuSync(0, 0);
 
-            pspDebugScreenSetBase((unsigned int*)(0x44000000 + (unsigned int)fb));
+            pspDebugScreenSetBase((u32*)(0x44000000 + (unsigned int)fb));
             pspDebugScreenEnableBackColor(0);
 
             pspDebugScreenSetTextColor(COL_WHITE);
