@@ -9,7 +9,9 @@
 #include <string.h>
 #include <math.h>
 
-int sceDveDevSetDisplayMode(int unk, int mode1, int mode2);
+int sceDveDevSetDisplayMode(int unk, int mode1, int mode2) {
+    return -1;
+}
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -514,9 +516,9 @@ int main() {
             sceGuClearColor(0xFF000000); sceGuClear(GU_COLOR_BUFFER_BIT);
             draw_fullscreen_texture(tex_menu);
             draw_rect(0, 0, SCR_WIDTH, 28, COL_PANEL); draw_rect(0, 28, SCR_WIDTH, 2, COL_BORDER);
-            draw_rect(224, 4, 80, 20, (top_btn == 0 && modal == 0) ? COL_ORANGE : COL_DARKBTN);
-            draw_rect(310, 4, 96, 20, (top_btn == 1 && modal == 0) ? COL_ORANGE : COL_DARKBTN);
-            draw_rect(412, 4, 62, 20, (top_btn == 2 && modal == 0) ? COL_ORANGE : COL_DARKBTN);
+            draw_rect(318, 4, 86, 20, (top_btn == 0 && modal == 0) ? COL_ORANGE : COL_DARKBTN);
+            draw_rect(410, 4, 64, 20, (top_btn == 2 && modal == 0) ? COL_ORANGE : COL_DARKBTN);
+            draw_rect(374, 244, 98, 22, (top_btn == 1 && modal == 0) ? COL_ORANGE : COL_DARKBTN);
 
             if (modal == 1) {
                 draw_rect(236, 32, 240, 236, COL_PANEL); draw_rect(236, 32, 240, 2, COL_ORANGE);
@@ -537,15 +539,19 @@ int main() {
             pspDebugScreenEnableBackColor(0); pspDebugScreenSetTextColor(COL_WHITE);
             txt_xy(2, 1); pspDebugScreenPrintf("TEAM FORTRESS 2");
             pspDebugScreenSetTextColor((top_btn == 0 && modal == 0) ? COL_WHITE : COL_GRAY);
-            txt_xy(35, 1); pspDebugScreenPrintf("IGRAT");
-            pspDebugScreenSetTextColor((top_btn == 1 && modal == 0) ? COL_WHITE : COL_GRAY);
-            txt_xy(47, 1); pspDebugScreenPrintf("NASTROIKI");
+            txt_xy(48, 1); pspDebugScreenPrintf("IGRAT");
             pspDebugScreenSetTextColor((top_btn == 2 && modal == 0) ? COL_WHITE : COL_GRAY);
             txt_xy(60, 1); pspDebugScreenPrintf("VYHOD");
+            if (modal == 0) {
+                pspDebugScreenSetTextColor(top_btn == 1 ? COL_WHITE : COL_GRAY);
+                txt_xy(55, 31); pspDebugScreenPrintf("NASTROIKI");
+            }
 
             if (modal == 0) {
-                if (pr & PSP_CTRL_LEFT) top_btn = (top_btn + 2) % 3;
-                if (pr & PSP_CTRL_RIGHT) top_btn = (top_btn + 1) % 3;
+                if (pr & PSP_CTRL_LEFT) top_btn = (top_btn == 2) ? 0 : 2;
+                if (pr & PSP_CTRL_RIGHT) top_btn = (top_btn == 0) ? 2 : 0;
+                if (pr & PSP_CTRL_DOWN) top_btn = 1;
+                if (pr & PSP_CTRL_UP) top_btn = 0;
                 if (pr & PSP_CTRL_CROSS) {
                     if (top_btn == 0) { mode_choice = 0; modal = 1; }
                     else if (top_btn == 1) { modal = 3; }
@@ -611,12 +617,13 @@ int main() {
             pspDebugScreenSetTextColor(door_choice == 2 ? COL_ORANGE : COL_GRAY); txt_xy(52, 29); pspDebugScreenPrintf("RED");
             pspDebugScreenSetTextColor(COL_GRAY); txt_xy(18, 32); pspDebugScreenPrintf("(< / >) VYBOR    (X) VOITI");
             if (pr & PSP_CTRL_LEFT) door_choice = (door_choice + 2) % 3;
-            if (pr & PSP_CTRL_RIGHT) door_choice = (door_choice + 1) % 3;
+if (pr & PSP_CTRL_RIGHT) door_choice = (door_choice + 1) % 3;
 if (pr & PSP_CTRL_CROSS) { player_team = (door_choice == 0) ? ((rand() % 2) + 1) : door_choice; class_choice = 0; state = 4; }
 }
 else if (state == 4) {
 sceGuClearColor(0xFF16181C); sceGuClear(GU_COLOR_BUFFER_BIT);
-draw_rect(0, 0, SCR_WIDTH, 26, (player_team == 1) ? COL_BLU : COL_RED);
+draw_rect(0, 0, SCR_WIDTH, 26, (player_team
+== 1) ? COL_BLU : COL_RED);
 for (int i = 0; i < 9; i++) {
 short bx = 18 + i * 50;
 int unlocked = (i == 0 || i == 1);
