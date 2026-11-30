@@ -32,34 +32,40 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 typedef struct { float u, v; short x, y, z; } TexVertex;
 typedef struct { unsigned int color; short x, y, z; } ColorVertex;
 typedef struct { unsigned int color; float x, y, z; } Vertex3D;
-typedef struct { unsigned int* data; int width, height; } Texture;
+typedef struct { unsigned int* data; int width; int height; } Texture;
 typedef struct { float x, y, z, sx, sy, sz; unsigned int ct, cs; } MapBox;
 typedef struct { float x, y, z; int timer; } AmmoBox;
 
-MapBox map_boxes[80];
+MapBox* map_boxes = NULL;
 int map_count = 0;
-AmmoBox ammo_boxes[6];
+AmmoBox* ammo_boxes = NULL;
 
 void add_box(float x, float y, float z, float sx, float sy, float sz, unsigned int ct, unsigned int cs) {
-    if (map_count >= 80) return;
-    map_boxes[map_count].x = x; map_boxes[map_count].y = y; map_boxes[map_count].z = z;
-    map_boxes[map_count].sx = sx; map_boxes[map_count].sy = sy; map_boxes[map_count].sz = sz;
-    map_boxes[map_count].ct = ct; map_boxes[map_count].cs = cs;
+    if (map_count >= 80 || !map_boxes) return;
+    MapBox* b = map_boxes + map_count;
+    b->x = x; b->y = y; b->z = z;
+    b->sx = sx; b->sy = sy; b->sz = sz;
+    b->ct = ct; b->cs = cs;
     map_count++;
 }
 
+void set_ammo(int i, float x, float z) {
+    AmmoBox* a = ammo_boxes + i;
+    a->x = x; a->y = 0.35f; a->z = z; a->timer = 0;
+}
+
 void build_turbine_map() {
+    map_boxes = (MapBox*)malloc(80 * sizeof(MapBox));
+    ammo_boxes = (AmmoBox*)malloc(6 * sizeof(AmmoBox));
     map_count = 0;
     unsigned int flr = 0xFF686868, w_neu = 0xFF8A8E94, w_blu = 0xFF9A6848, w_red = 0xFF48489A;
     unsigned int ceil_c = 0xFF4A4D52, turb_t = 0xFF50555C, turb_s = 0xFF35383D, met = 0xFF7A828A;
 
-    // 1. Center Turbine Room (x: -14..14, z: -16..16)
     add_box(0, -0.5f, 0, 28, 1, 32, flr, w_neu);
     add_box(0, 9.5f, 0, 28, 1, 32, ceil_c, ceil_c);
     add_box(-14.5f, 4.5f, 0, 1, 10, 32, w_neu, w_neu);
     add_box(14.5f, 4.5f, 0, 1, 10, 32, w_neu, w_neu);
 
-    // Two Giant Turbines in Center Room
     add_box(-5.5f, 2.2f, -4.5f, 3.6f, 4.4f, 3.6f, turb_t, turb_s);
     add_box(-5.5f, 2.2f, -4.5f, 4.4f, 4.0f, 2.4f, turb_t, turb_s);
     add_box(-5.5f, 2.2f, -4.5f, 2.4f, 4.0f, 4.4f, turb_t, turb_s);
@@ -68,18 +74,15 @@ void build_turbine_map() {
     add_box(5.5f, 2.2f, 4.5f, 4.4f, 4.0f, 2.4f, turb_t, turb_s);
     add_box(5.5f, 2.2f, 4.5f, 2.4f, 4.0f, 4.4f, turb_t, turb_s);
 
-    // Side Catwalks & Stairs in Center Room
     add_box(-11.5f, 2.8f, 0, 5, 0.4f, 18, met, w_neu);
     add_box(11.5f, 2.8f, 0, 5, 0.4f, 18, met, w_neu);
     for (int s = 0; s < 7; s++) {
         add_box(-11.5f, 0.2f + s * 0.4f, 9.5f + s * 0.7f, 4.5f, 0.4f, 0.8f, met, w_neu);
         add_box(11.5f, 0.2f + s * 0.4f, -9.5f - s * 0.7f, 4.5f, 0.4f, 0.8f, met, w_neu);
     }
-    // Center Containers
     add_box(-9.0f, 1.1f, 6.0f, 2.6f, 2.2f, 4.5f, COL_RED, 0xFF282888);
     add_box(9.0f, 1.1f, -6.0f, 2.6f, 2.2f, 4.5f, COL_BLU, 0xFF884828);
 
-    // Divider Walls with Doorways to BLU (-Z) and RED (+Z)
     add_box(-9.0f, 4.5f, -16.0f, 10, 9, 1, w_blu, w_blu);
     add_box(9.0f, 4.5f, -16.0f, 10, 9, 1, w_blu, w_blu);
     add_box(0.0f, 6.8f, -16.0f, 8, 4.4f, 1, w_blu, w_blu);
@@ -88,41 +91,34 @@ void build_turbine_map() {
     add_box(9.0f, 4.5f, 16.0f, 10, 9, 1, w_red, w_red);
     add_box(0.0f, 6.8f, 16.0f, 8, 4.4f, 1, w_red, w_red);
 
-    // 2. BLU Base (-Z: z = -16..-42)
     add_box(0, -0.5f, -29, 28, 1, 26, flr, w_blu);
     add_box(0, 8.5f, -29, 28, 1, 26, ceil_c, ceil_c);
     add_box(-14.5f, 4.0f, -29, 1, 9, 26, w_blu, w_blu);
     add_box(14.5f, 4.0f, -29, 1, 9, 26, w_blu, w_blu);
     add_box(0, 4.0f, -42.5f, 28, 9, 1, w_blu, w_blu);
-    // BLU Spawn Divider & Intel Room
     add_box(-5.0f, 4.0f, -25.0f, 1, 8, 18, w_blu, w_blu);
     add_box(-9.5f, 4.0f, -34.0f, 9, 8, 1, w_blu, w_blu);
     add_box(8.0f, 4.0f, -31.0f, 12, 8, 1, w_blu, w_blu);
-    // BLU Intel Desk & Briefcase
     add_box(8.0f, 0.5f, -38.0f, 3.0f, 1.0f, 1.6f, met, w_neu);
     add_box(8.0f, 1.15f, -38.0f, 0.8f, 0.3f, 0.5f, COL_BLU, 0xFF884828);
 
-    // 3. RED Base (+Z: z = 16..42)
     add_box(0, -0.5f, 29, 28, 1, 26, flr, w_red);
     add_box(0, 8.5f, 29, 28, 1, 26, ceil_c, ceil_c);
     add_box(-14.5f, 4.0f, 29, 1, 9, 26, w_red, w_red);
     add_box(14.5f, 4.0f, 29, 1, 9, 26, w_red, w_red);
     add_box(0, 4.0f, 42.5f, 28, 9, 1, w_red, w_red);
-    // RED Spawn Divider & Intel Room
     add_box(5.0f, 4.0f, 25.0f, 1, 8, 18, w_red, w_red);
     add_box(9.5f, 4.0f, 34.0f, 9, 8, 1, w_red, w_red);
     add_box(-8.0f, 4.0f, 31.0f, 12, 8, 1, w_red, w_red);
-    // RED Intel Desk & Briefcase
     add_box(-8.0f, 0.5f, 38.0f, 3.0f, 1.0f, 1.6f, met, w_neu);
     add_box(-8.0f, 1.15f, 38.0f, 0.8f, 0.3f, 0.5f, COL_RED, 0xFF282888);
 
-    // Authentic ctf_turbine Ammo Box Locations
-    float ax[6] = { -11.5f, 11.5f, 0.0f, 0.0f, 5.5f, -5.5f };
-    float az[6] = { 12.5f, -12.5f, -22.0f, 22.0f, -38.0f, 38.0f };
-    for (int i = 0; i < 6; i++) {
-        ammo_boxes[i].x = ax[i]; ammo_boxes[i].y = 0.35f; ammo_boxes[i].z = az[i];
-        ammo_boxes[i].timer = 0;
-    }
+    set_ammo(0, -11.5f, 12.5f);
+    set_ammo(1, 11.5f, -12.5f);
+    set_ammo(2, 0.0f, -22.0f);
+    set_ammo(3, 0.0f, 22.0f);
+    set_ammo(4, 5.5f, -38.0f);
+    set_ammo(5, -5.5f, 38.0f);
 }
 
 Texture* load_texture(const char* filename) {
@@ -203,17 +199,18 @@ void draw_scout_viewmodel(int team, float bob_time, float recoil, int flash) {
     draw_3d_box(-0.08f,-0.06f,-0.06f,0.06f,0.06f,0.16f,sk,sk);
     draw_3d_box(-0.05f,-0.04f,-0.15f,0.065f,0.065f,0.07f,wr,wr);
     draw_3d_box(0.0f,-0.01f,-0.02f,0.06f,0.07f,0.24f,wd,wd);
-draw_3d_box(0.0f,0.03f,-0.18f,0.065f,0.045f,0.32f,mt,mt);
-draw_3d_box(0.0f,0.02f,-0.06f,0.075f,0.075f,0.10f,0xFF888888,0xFF888888);
-if (flash > 0) {
-draw_3d_box(0.0f, 0.03f, -0.38f, 0.14f, 0.14f, 0.08f, 0xFF33EEFF, 0xFF1188FF);
+    draw_3d_box(0.0f,0.03f,-0.18f,0.065f,0.045f,0.32f,mt,mt);
+    draw_3d_box(0.0f,0.02f,-0.06f,0.075f,0.075f,0.10f,0xFF888888,0xFF888888);
+    if (flash > 0) {
+        draw_3d_box(0.0f, 0.03f, -0.38f, 0.14f, 0.14f, 0.08f, 0xFF33EEFF, 0xFF1188FF);
+    }
 }
-}
+
 int check_collision(float x, float y, float z) {
-float r = 0.45f, h = 1.6f;
-for (int i = 0; i < map_count; i++) {
-MapBox b = map_boxes[i];
-if (x + r > b.x - b.sx0.5f && x - r < b.x + b.sx0.5f &&
+    float r = 0.45f, h = 1.6f;
+    for (int i = 0; i < map_count; i++) {
+        MapBox b = *(map_boxes + i);
+        if (x + r > b.x - b.sx*0.5f && x - r < b.x + b.sx*0.5f &&
 z + r > b.z - b.sz0.5f && z - r < b.z + b.sz0.5f &&
 y > b.y - b.sy0.5f && y - h < b.y + b.sy0.5f) {
 return 1;
@@ -224,10 +221,10 @@ return 0;
 float get_floor_y(float x, float y, float z) {
 float r = 0.45f, max_y = -10.0f;
 for (int i = 0; i < map_count; i++) {
-MapBox b = map_boxes[i];
+MapBox b = (map_boxes + i);
 float top = b.y + b.sy * 0.5f;
 if (x + r > b.x - b.sx0.5f && x - r < b.x + b.sx0.5f &&
-z + r > b.z - b.sz0.5f && z - r < b.z + b.sz0.5f &&
+z + r > b.z - b.sz0.5f && z - r < b.z + b.sz*0.5f &&
 y - 1.2f >= top - 0.1f && top > max_y) {
 max_y = top;
 }
@@ -415,7 +412,6 @@ vy = 0.0f;
 jumps_left = 2;
 }
 if (mv && vy == 0.0f) bob += 0.25f;
-// Shooting (R Trigger) & Reloading (L Trigger or Auto)
 if (fire_cd > 0) fire_cd--;
 if (flash_timer > 0) flash_timer--;
 if (recoil > 0.0f) { recoil -= 0.08f; if (recoil < 0.0f) recoil = 0.0f; }
@@ -438,16 +434,16 @@ ammo_clip += need;
 ammo_res -= need;
 }
 }
-// Ammo Boxes Pickup & Respawn
 for (int i = 0; i < 6; i++) {
-if (ammo_boxes[i].timer > 0) {
-ammo_boxes[i].timer--;
+AmmoBox* ab = ammo_boxes + i;
+if (ab->timer > 0) {
+ab->timer--;
 } else {
-float ddx = px - ammo_boxes[i].x, ddz = pz - ammo_boxes[i].z;
-if (ddxddx + ddzddz < 2.2f && fabsf((py - 1.3f) - ammo_boxes[i].y) < 1.5f) {
+float ddx = px - ab->x, ddz = pz - ab->z;
+if (ddxddx + ddzddz < 2.2f && fabsf((py - 1.3f) - ab->y) < 1.5f) {
 if (ammo_res < 32 || ammo_clip < 6) {
 ammo_res = 32;
-ammo_boxes[i].timer = 300;
+ab->timer = 300;
 }
 }
 }
@@ -462,22 +458,19 @@ sceGumMatrixMode(GU_VIEW); sceGumLoadIdentity();
 sceGumRotateX(-pitch); sceGumRotateY(-yaw);
 ScePspFVector3 cp = { -px, -py, -pz }; sceGumTranslate(&cp);
 sceGumMatrixMode(GU_MODEL); sceGumLoadIdentity();
-// Render Full ctf_turbine Map
 for (int i = 0; i < map_count; i++) {
-draw_3d_box(map_boxes[i].x, map_boxes[i].y, map_boxes[i].z,
-map_boxes[i].sx, map_boxes[i].sy, map_boxes[i].sz,
-map_boxes[i].ct, map_boxes[i].cs);
+MapBox b = *(map_boxes + i);
+draw_3d_box(b.x, b.y, b.z, b.sx, b.sy, b.sz, b.ct, b.cs);
 }
-// Render Ammo Boxes
 for (int i = 0; i < 6; i++) {
-if (ammo_boxes[i].timer == 0) {
-draw_3d_box(ammo_boxes[i].x, ammo_boxes[i].y, ammo_boxes[i].z, 0.8f, 0.6f, 0.8f, 0xFF33CC55, 0xFF227733);
-draw_3d_box(ammo_boxes[i].x, ammo_boxes[i].y + 0.32f, ammo_boxes[i].z, 0.5f, 0.08f, 0.2f, 0xFF33EEFF, 0xFF22AAFF);
+AmmoBox ab = *(ammo_boxes + i);
+if (ab.timer == 0) {
+draw_3d_box(ab.x, ab.y, ab.z, 0.8f, 0.6f, 0.8f, 0xFF33CC55, 0xFF227733);
+draw_3d_box(ab.x, ab.y + 0.32f, ab.z, 0.5f, 0.08f, 0.2f, 0xFF33EEFF, 0xFF22AAFF);
 }
 }
 sceGuClear(GU_DEPTH_BUFFER_BIT);
 draw_scout_viewmodel(player_team, bob, recoil, flash_timer);
-// Bottom-Left HUD: HP & Ammo
 draw_rect(10, 224, 92, 38, COL_PANEL);
 draw_rect(10, 224, 92, 3, (player_team == 1) ? COL_BLU : COL_RED);
 draw_rect(108, 224, 108, 38, COL_PANEL);
