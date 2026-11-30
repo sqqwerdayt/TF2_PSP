@@ -43,6 +43,10 @@ AmmoBox* ammo_boxes = NULL;
 Rocket* rockets = NULL;
 int current_map = 0;
 
+#define MAX_VBUF_VERTS 36000
+Vertex3D* vbuf_base = NULL;
+int vbuf_offset = 0;
+
 float spawn_blu_x = -10.5f, spawn_blu_z = -28.0f, spawn_blu_yaw = -1.5708f;
 float spawn_red_x = 10.5f, spawn_red_z = 28.0f, spawn_red_yaw = 1.5708f;
 float intel_blu_x = 8.0f, intel_blu_y = 1.18f, intel_blu_z = -38.0f;
@@ -223,10 +227,9 @@ void build_2fort_map() {
     set_ammo(1, 6.5f, -0.65f, 0.0f);
     set_ammo(2, -12.0f, 3.75f, -12.5f);
     set_ammo(3, 12.0f, 3.75f, 12.5f);
-    set_ammo(4, 4.5f, 0.35f, -38.0f);
-    set_ammo(5, -4.5f, 0.35f, 38.0f);
+set_ammo(4, 4.5f, 0.35f, -38.0f);
+set_ammo(5, -4.5f, 0.35f, 38.0f);
 }
-
 void build_selected_map(int m) {
 if (!map_boxes) map_boxes = (MapBox*)malloc(130 * sizeof(MapBox));
 if (!ammo_boxes) ammo_boxes = (AmmoBox*)malloc(6 * sizeof(AmmoBox));
@@ -279,8 +282,10 @@ void set_v3(Vertex3D* v, int i, unsigned int c, float x, float y, float z) {
 (v + i)->color = c; (v + i)->x = x; (v + i)->y = y; (v + i)->z = z;
 }
 void draw_3d_box(float cx, float cy, float cz, float sx, float sy, float sz, unsigned int ct, unsigned int cs) {
+if (!vbuf_base || vbuf_offset + 36 > MAX_VBUF_VERTS) return;
 float hx = sx / 2.0f, hy = sy / 2.0f, hz = sz / 2.0f;
-Vertex3D* v = (Vertex3D*)sceGuGetMemory(36 * sizeof(Vertex3D));
+Vertex3D* v = vbuf_base + vbuf_offset;
+vbuf_offset += 36;
 set_v3(v,0,ct,cx-hx,cy+hy,cz-hz); set_v3(v,1,ct,cx+hx,cy+hy,cz-hz); set_v3(v,2,ct,cx+hx,cy+hy,cz+hz);
 set_v3(v,3,ct,cx-hx,cy+hy,cz-hz); set_v3(v,4,ct,cx+hx,cy+hy,cz+hz); set_v3(v,5,ct,cx-hx,cy+hy,cz+hz);
 set_v3(v,6,cs,cx-hx,cy-hy,cz+hz); set_v3(v,7,cs,cx+hx,cy-hy,cz+hz); set_v3(v,8,cs,cx+hx,cy-hy,cz-hz);
@@ -296,9 +301,9 @@ set_v3(v,33,cs,cx+hx,cy-hy,cz+hz); set_v3(v,34,cs,cx+hx,cy+hy,cz-hz); set_v3(v,3
 sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, v);
 }
 void draw_subdivided_box(float cx, float cy, float cz, float sx, float sy, float sz, unsigned int ct, unsigned int cs) {
-int nx = (sx > 3.5f) ? (int)(sx / 3.0f) + 1 : 1;
-int ny = (sy > 4.5f) ? (int)(sy / 3.5f) + 1 : 1;
-int nz = (sz > 3.5f) ? (int)(sz / 3.0f) + 1 : 1;
+int nx = (sx > 6.5f) ? (int)(sx / 6.0f) + 1 : 1;
+int ny = (sy > 6.5f) ? (int)(sy / 6.0f) + 1 : 1;
+int nz = (sz > 6.5f) ? (int)(sz / 6.0f) + 1 : 1;
 if (nx == 1 && ny == 1 && nz == 1) {
 draw_3d_box(cx, cy, cz, sx, sy, sz, ct, cs);
 return;
@@ -405,6 +410,9 @@ return "9. SPY (LOCKED)";
 }
 int main() {
     unsigned int* list = (unsigned int*)memalign(16, 131072 * sizeof(unsigned int));
+    void* vbuf_raw = memalign(16, MAX_VBUF_VERTS * sizeof(Vertex3D));
+    vbuf_base = (Vertex3D*)((unsigned int)vbuf_raw | 0x40000000);
+
     pspDebugScreenInit();
     sceDisplaySetMode(0, SCR_WIDTH, SCR_HEIGHT);
     sceDisplaySetFrameBuf((void*)0x44000000, BUF_WIDTH, PSP_DISPLAY_PIXEL_FORMAT_8888, 1);
@@ -417,7 +425,6 @@ int main() {
     sceGuViewport(2048, 2048, SCR_WIDTH, SCR_HEIGHT);
     sceGuScissor(0, 0, SCR_WIDTH, SCR_HEIGHT);
     sceGuEnable(GU_SCISSOR_TEST);
-    sceGuEnable(GU_CLIP_PLANES);
     sceGuDepthRange(65535, 0);
     sceGuDepthFunc(GU_GEQUAL);
     sceGuFinish(); sceGuSync(0, 0);
@@ -452,6 +459,7 @@ int main() {
         unsigned int pr = pad.Buttons & ~old_pad.Buttons;
         old_pad = pad;
 
+        vbuf_offset = 0;
         sceGuStart(GU_DIRECT, list);
 
         if (state == 0 || state == 2) {
@@ -566,7 +574,7 @@ int main() {
             pspDebugScreenSetXY(20, 3); pspDebugScreenPrintf("VYBERITE KOMANDU (DVER)");
             pspDebugScreenSetTextColor(door_choice == 0 ? COL_ORANGE : COL_GRAY); pspDebugScreenSetXY(9, 29); pspDebugScreenPrintf("RANDOM");
             pspDebugScreenSetTextColor(door_choice == 1 ? COL_ORANGE : COL_GRAY); pspDebugScreenSetXY(32, 29); pspDebugScreenPrintf("BLU");
-            pspDebugScreenSetTextColor(door_choice == 2 ? COL_ORANGE : COL_GRAY); pspDebugScreenSetXY(52, 29); pspDebugScreenPrintf("RED");
+pspDebugScreenSetTextColor(door_choice == 2 ? COL_ORANGE : COL_GRAY); pspDebugScreenSetXY(52, 29); pspDebugScreenPrintf("RED");
 pspDebugScreenSetTextColor(COL_GRAY); pspDebugScreenSetXY(18, 32); pspDebugScreenPrintf("(< / >) VYBOR    (X) VOITI");
 if (pr & PSP_CTRL_LEFT) door_choice = (door_choice + 2) % 3;
 if (pr & PSP_CTRL_RIGHT) door_choice = (door_choice + 1) % 3;
@@ -806,7 +814,6 @@ sceGuClearColor(current_map == 0 ? 0xFF282B30 : 0xFFD6B594);
 sceGuClearDepth(0);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuDisable(GU_TEXTURE_2D); sceGuDisable(GU_BLEND); sceGuEnable(GU_DEPTH_TEST);
-sceGuEnable(GU_CLIP_PLANES);
 sceGumMatrixMode(GU_PROJECTION); sceGumLoadIdentity();
 sceGumPerspective(72.0f, 16.0f / 9.0f, 0.15f, 350.0f);
 sceGumMatrixMode(GU_VIEW); sceGumLoadIdentity();
