@@ -1,46 +1,11 @@
 #include <pspkernel.h>
 #include <pspdisplay.h>
-#include 1
-2
-3
-4
-5
-6
-7
-8
-9
-10
-11
-12
-13
-14
-15
-16
-17
-18
-19
-20
-21
-22
-23
-24
-25
-26
-27
-28
-29
-30
-31
-32
-33
-34
-35
-36
-<pspdebug.h>
+#include <pspdebug.h>
 #include <pspgu.h>
 #include <pspgum.h>
 #include <pspctrl.h>
 #include <stdlib.h>
+#include <malloc.h>
 #include <string.h>
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -52,8 +17,6 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 #define BUF_WIDTH  512
 #define SCR_WIDTH  480
 #define SCR_HEIGHT 272
-
-static unsigned int attribute((aligned(16))) list[262144];
 
 typedef struct {
     float u, v;
@@ -90,17 +53,19 @@ void draw_fullscreen_texture(Texture* tex) {
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
 
-    TexVertex* vertices = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-    vertices[0].u = 0.0f; vertices[0].v = 0.0f;
-    vertices[0].x = 0;    vertices[0].y = 0;          vertices[0].z = 0;
+    TexVertex* v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
+    v->u = 0.0f; v->v = 0.0f;
+    v->x = 0;    v->y = 0;          v->z = 0;
 
-    vertices[1].u = 1.0f; vertices[1].v = 1.0f;
-    vertices[1].x = SCR_WIDTH; vertices[1].y = SCR_HEIGHT; vertices[1].z = 0;
+    (v + 1)->u = 1.0f; (v + 1)->v = 1.0f;
+    (v + 1)->x = SCR_WIDTH; (v + 1)->y = SCR_HEIGHT; (v + 1)->z = 0;
 
-    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
 }
 
 int main() {
+    unsigned int* list = (unsigned int*)memalign(16, 262144 * sizeof(unsigned int));
+
     pspDebugScreenInit();
     sceGuInit();
 
@@ -159,9 +124,9 @@ int main() {
             pspDebugScreenSetXY(4, 12);
             pspDebugScreenPrintf("TEAM FORTRESS 2 PSP");
             pspDebugScreenSetXY(4, 15);
-            pspDebugScreenPrintf("> [X] IGRAT (Karta: ctf_turbine)");
+            pspDebugScreenPrintf("> (X) IGRAT (Karta: ctf_turbine)");
             pspDebugScreenSetXY(4, 17);
-            pspDebugScreenPrintf("  [O] VYHOD");
+            pspDebugScreenPrintf("  (O) VYHOD");
 
             if (pad.Buttons & PSP_CTRL_CIRCLE) {
                 break;
