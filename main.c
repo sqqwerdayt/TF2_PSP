@@ -168,7 +168,7 @@ void set_v3(Vertex3D* v, int i, unsigned int c, float x, float y, float z) {
 }
 
 void draw_3d_box(float cx, float cy, float cz, float sx, float sy, float sz, unsigned int ct, unsigned int cs) {
-    float hx = sx * 0.5f, hy = sy * 0.5f, hz = sz * 0.5f;
+    float hx = sx / 2.0f, hy = sy / 2.0f, hz = sz / 2.0f;
     Vertex3D* v = (Vertex3D*)sceGuGetMemory(36 * sizeof(Vertex3D));
     set_v3(v,0,ct,cx-hx,cy+hy,cz-hz); set_v3(v,1,ct,cx+hx,cy+hy,cz-hz); set_v3(v,2,ct,cx+hx,cy+hy,cz+hz);
     set_v3(v,3,ct,cx-hx,cy+hy,cz-hz); set_v3(v,4,ct,cx+hx,cy+hy,cz+hz); set_v3(v,5,ct,cx-hx,cy+hy,cz+hz);
@@ -207,12 +207,15 @@ void draw_scout_viewmodel(int team, float bob_time, float recoil, int flash) {
 }
 
 int check_collision(float x, float y, float z) {
-    float r = 0.45f, h = 1.6f;
+    float r = 0.45f;
     for (int i = 0; i < map_count; i++) {
-        MapBox b = *(map_boxes + i);
-        if (x + r > b.x - b.sx*0.5f && x - r < b.x + b.sx*0.5f &&
-z + r > b.z - b.sz0.5f && z - r < b.z + b.sz0.5f &&
-y > b.y - b.sy0.5f && y - h < b.y + b.sy0.5f) {
+        MapBox* b = map_boxes + i;
+        float hx = b->sx / 2.0f;
+        float hy = b->sy / 2.0f;
+float hz = b->sz / 2.0f;
+if (x + r > b->x - hx && x - r < b->x + hx &&
+z + r > b->z - hz && z - r < b->z + hz &&
+y > b->y - hy && y - 1.6f < b->y + hy) {
 return 1;
 }
 }
@@ -221,10 +224,12 @@ return 0;
 float get_floor_y(float x, float y, float z) {
 float r = 0.45f, max_y = -10.0f;
 for (int i = 0; i < map_count; i++) {
-MapBox b = (map_boxes + i);
-float top = b.y + b.sy * 0.5f;
-if (x + r > b.x - b.sx0.5f && x - r < b.x + b.sx0.5f &&
-z + r > b.z - b.sz0.5f && z - r < b.z + b.sz*0.5f &&
+MapBox* b = map_boxes + i;
+float hx = b->sx / 2.0f;
+float hz = b->sz / 2.0f;
+float top = b->y + (b->sy / 2.0f);
+if (x + r > b->x - hx && x - r < b->x + hx &&
+z + r > b->z - hz && z - r < b->z + hz &&
 y - 1.2f >= top - 0.1f && top > max_y) {
 max_y = top;
 }
@@ -391,7 +396,8 @@ else if (state == 5) {
 int ax = (int)pad.Lx - 128, ay = (int)pad.Ly - 128;
 if (abs(ax) > 18) yaw -= (float)ax * 0.00045f;
 if (abs(ay) > 18) pitch -= (float)ay * 0.00035f;
-if (pitch > 1.2f) pitch = 1.2f; if (pitch < -1.2f) pitch = -1.2f;
+if (pitch > 1.2f) pitch = 1.2f;
+if (pitch < -1.2f) pitch = -1.2f;
 float sp = 0.16f, fx = -sinf(yaw), fz = -cosf(yaw), rx = cosf(yaw), rz = -sinf(yaw);
 float dx = 0.0f, dz = 0.0f;
 int mv = 0;
@@ -439,8 +445,9 @@ AmmoBox* ab = ammo_boxes + i;
 if (ab->timer > 0) {
 ab->timer--;
 } else {
-float ddx = px - ab->x, ddz = pz - ab->z;
-if (ddxddx + ddzddz < 2.2f && fabsf((py - 1.3f) - ab->y) < 1.5f) {
+float ddx = px - ab->x;
+float ddz = pz - ab->z;
+if (fabsf(ddx) < 1.3f && fabsf(ddz) < 1.3f && fabsf((py - 1.3f) - ab->y) < 1.5f) {
 if (ammo_res < 32 || ammo_clip < 6) {
 ammo_res = 32;
 ab->timer = 300;
@@ -459,14 +466,14 @@ sceGumRotateX(-pitch); sceGumRotateY(-yaw);
 ScePspFVector3 cp = { -px, -py, -pz }; sceGumTranslate(&cp);
 sceGumMatrixMode(GU_MODEL); sceGumLoadIdentity();
 for (int i = 0; i < map_count; i++) {
-MapBox b = *(map_boxes + i);
-draw_3d_box(b.x, b.y, b.z, b.sx, b.sy, b.sz, b.ct, b.cs);
+MapBox* b = map_boxes + i;
+draw_3d_box(b->x, b->y, b->z, b->sx, b->sy, b->sz, b->ct, b->cs);
 }
 for (int i = 0; i < 6; i++) {
-AmmoBox ab = *(ammo_boxes + i);
-if (ab.timer == 0) {
-draw_3d_box(ab.x, ab.y, ab.z, 0.8f, 0.6f, 0.8f, 0xFF33CC55, 0xFF227733);
-draw_3d_box(ab.x, ab.y + 0.32f, ab.z, 0.5f, 0.08f, 0.2f, 0xFF33EEFF, 0xFF22AAFF);
+AmmoBox* ab = ammo_boxes + i;
+if (ab->timer == 0) {
+draw_3d_box(ab->x, ab->y, ab->z, 0.8f, 0.6f, 0.8f, 0xFF33CC55, 0xFF227733);
+draw_3d_box(ab->x, ab->y + 0.32f, ab->z, 0.5f, 0.08f, 0.2f, 0xFF33EEFF, 0xFF22AAFF);
 }
 }
 sceGuClear(GU_DEPTH_BUFFER_BIT);
