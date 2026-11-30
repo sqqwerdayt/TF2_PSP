@@ -418,3 +418,4 @@ int main() {
                 pspDebugScreenSetTextColor(COL_WHITE);
                 pspDebugScreenSetXY(28, 10); pspDebugScreenPrintf("GAME OPTIONS");
                 pspDebugScreenSetTextColor(COL_GRAY);
+                pspDebugScreenSetXY(17, 14); pspDebugScreenPrintf("Resolution: PSP LCD 480x272");
