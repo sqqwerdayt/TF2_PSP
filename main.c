@@ -31,7 +31,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 
 #define MAX_BOTS    9
 #define MAX_ROCKETS 24
-#define MAX_TRACERS 36
+#define MAX_TRACERS 40
 
 #define AT(ptr, idx) (*((ptr) + (idx)))
 
@@ -39,13 +39,15 @@ typedef struct { unsigned int color; short x, y, z; } ColorVertex;
 typedef struct { unsigned int color; float x, y, z; } Vertex3D;
 typedef struct { float x, y, z, sx, sy, sz; unsigned int ct, cs; int gate_team; } MapBox;
 typedef struct { float x, y, z; int timer; } PickupBox;
-typedef struct { float x, y, z, vx, vy, vz; int active, team; } Rocket;
+typedef struct { float x, y, z, vx, vy, vz; int active, team, kind; } Rocket;
 typedef struct { float x0, y0, z0, x1, y1, z1; unsigned int col; int timer; } Tracer;
 typedef struct { float x, y, z; int timer; } Explosion;
 typedef struct { float x, y, z; int team, cd; } Locker;
 typedef struct {
-    int active, team, cls, hp, max_hp;
+    int active, team, cls, hp, max_hp, ammo, max_ammo;
     int dead_timer, fire_cd, has_intel, wp, role, kills, deaths, score, burn_timer;
+    int dodge_timer;
+    float dodge_dir;
     float x, y, z, yaw, walk, stuck_timer, last_x, last_z;
     const char* name;
 } Bot;
@@ -94,11 +96,11 @@ void spawn_tracer(float x0, float y0, float z0, float x1, float y1, float z1, un
     }
 }
 
-void spawn_rocket(float x, float y, float z, float vx, float vy, float vz, int team) {
+void spawn_rocket(float x, float y, float z, float vx, float vy, float vz, int team, int kind) {
     if (!rockets) return;
     for (int r = 0; r < MAX_ROCKETS; r++) {
         if (!AT(rockets, r).active) {
-            AT(rockets, r) = (Rocket){ x, y, z, vx, vy, vz, 1, team };
+            AT(rockets, r) = (Rocket){ x, y, z, vx, vy, vz, 1, team, kind };
             return;
         }
     }
@@ -220,7 +222,7 @@ void build_2fort_map(void) {
     add_box(16.5f, 4.5f, -27, 1, 11, 34, blu_w, blu_w, 0);
     add_box(0, 4.5f, -44.5f, 32, 11, 1, blu_w, blu_w, 0);
     add_box(-9.5f, 2.0f, -10.5f, 13, 4, 1, blu_w, blu_w, 0);
-    add_box(9.5f, 2.0f, -10.5f, 13, 4, 1, blu_w, blu_w, 0);
+add_box(9.5f, 2.0f, -10.5f, 13, 4, 1, blu_w, blu_w, 0);
 add_box(0, 3.2f, -12.5f, 32, 0.4f, 4.5f, wood_t, blu_w, 0);
 add_box(-8.0f, 3.9f, -10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
 add_box(8.0f, 3.9f, -10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
@@ -472,31 +474,107 @@ void draw_3d_box(float cx, float cy, float cz, float sx, float sy, float sz, uns
     sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, v);
 }
 
-void draw_tracers(void) {
-    if (!tracers) return;
-    for (int i = 0; i < MAX_TRACERS; i++) {
-        Tracer* t = tracers + i;
-        if (t->timer > 0) {
-            Vertex3D* v = (Vertex3D*)sceGuGetMemory(2 * sizeof(Vertex3D));
-            set_v3d(v, 0, t->col, t->x0, t->y0, t->z0);
-            set_v3d(v, 1, t->col, t->x1, t->y1, t->z1);
-            sceGumDrawArray(GU_LINES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 2, 0, v);
-        }
-    }
-}
+void draw_skybox(int map_id, float cam_x, float cam_y, float cam_z, float anim) {
+    if (map_id == 0) return;
+    sceGuDisable(GU_DEPTH_TEST);
+    sceGumPushMatrix();
+    ScePspFVector3 sp = { cam_x, cam_y, cam_z };
+    sceGumTranslate(&sp);
 
+    float D = 95.0f;
+    Vertex3D* v = (Vertex3D*)sceGuGetMemory(30 * sizeof(Vertex3D));
+    if (map_id == 1) {
+        /* 2Fort: тёплый закатно-дневной скайбокс Badlands */
+        unsigned int top_c = 0xFFE59B52;
+        unsigned int hor_c = 0xFF8EC5F5;
+        unsigned int gnd_c = 0xFF526A84;
+        set_v3d(v, 0, top_c, -D, D, -D); set_v3d(v, 1, top_c,  D, D, -D); set_v3d(v, 2, top_c,  D, D,  D);
+        set_v3d(v, 3, top_c, -D, D, -D); set_v3d(v, 4, top_c,  D, D,  D); set_v3d(v, 5, top_c, -D, D,  D);
+
+        set_v3d(v, 6, hor_c, -D, -15, -D); set_v3d(v, 7, hor_c,  D, -15, -D); set_v3d(v, 8, top_c,  D,  D, -D);
+        set_v3d(v, 9, hor_c, -D, -15, -D); set_v3d(v,10, top_c,  D,  D, -D); set_v3d(v,11, top_c, -D,  D, -D);
+
+        set_v3d(v,12, hor_c,  D, -15,  D); set_v3d(v,13, hor_c, -D, -15,  D); set_v3d(v,14, top_c, -D,  D,  D);
+        set_v3d(v,15, hor_c,  D, -15,  D); set_v3d(v,16, top_c, -D,  D,  D); set_v3d(v,17, top_c,  D,  D,  D);
+
+        set_v3d(v,18, hor_c, -D, -15,  D); set_v3d(v,19, hor_c, -D, -15, -D); set_v3d(v,20, top_c, -D,  D, -D);
+        set_v3d(v,21, hor_c, -D, -15,  D); set_v3d(v,22, top_c, -D,  D, -D); set_v3d(v,23, top_c, -D,  D,  D);
+
+        set_v3d(v,24, hor_c,  D, -15, -D); set_v3d(v,25, hor_c,  D, -15,  D); set_v3d(v,26, top_c,  D,  D,  D);
+set_v3d(v,27, hor_c,  D, -15, -D); set_v3d(v,28, top_c,  D,  D,  D); set_v3d(v,29, top_c,  D,  D, -D);
+sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 30, 0, v);
+draw_3d_box(0, -45.0f, 0, D * 2.0f, 60.0f, D * 2.0f, gnd_c, gnd_c);
+/* Далёкие скалы и силуэты каньона /
+draw_3d_box(-55.0f, -6.0f, -86.0f, 48.0f, 22.0f, 8.0f, 0xFF6B85A4, 0xFF566E8C);
+draw_3d_box( 48.0f, -5.0f, -86.0f, 54.0f, 26.0f, 8.0f, 0xFF657F9E, 0xFF526A88);
+draw_3d_box(-52.0f, -6.0f,  86.0f, 50.0f, 22.0f, 8.0f, 0xFF6B85A4, 0xFF566E8C);
+draw_3d_box( 52.0f, -5.0f,  86.0f, 48.0f, 25.0f, 8.0f, 0xFF657F9E, 0xFF526A88);
+/ Яркое солнце и плывущие облака /
+draw_3d_box(36.0f, 44.0f, -85.0f, 11.0f, 11.0f, 2.0f, 0xFFFFEEAA, 0xFFFFDD88);
+float drift = sinf(anim * 0.08f) * 8.0f;
+draw_3d_box(-35.0f + drift, 38.0f, -82.0f, 26.0f, 4.5f, 4.0f, 0xEEFFFFFF, 0xDDEEF4FF);
+draw_3d_box( 18.0f - drift, 46.0f, -82.0f, 32.0f, 5.0f, 4.0f, 0xEEFFFFFF, 0xDDEEF4FF);
+draw_3d_box(-22.0f - drift, 40.0f,  82.0f, 28.0f, 4.5f, 4.0f, 0xEEFFFFFF, 0xDDEEF4FF);
+draw_3d_box( 30.0f + drift, 36.0f,  82.0f, 24.0f, 4.0f, 4.0f, 0xEEFFFFFF, 0xDDEEF4FF);
+} else {
+/ Doublecross: ночной скайбокс с градиентом, луной, звёздами и огнями города */
+unsigned int top_c = 0xFF1A100C;
+unsigned int hor_c = 0xFF422A1E;
+unsigned int gnd_c = 0xFF141110;
+set_v3d(v, 0, top_c, -D, D, -D); set_v3d(v, 1, top_c,  D, D, -D); set_v3d(v, 2, top_c,  D, D,  D);
+set_v3d(v, 3, top_c, -D, D, -D); set_v3d(v, 4, top_c,  D, D,  D); set_v3d(v, 5, top_c, -D, D,  D);
+set_v3d(v, 6, hor_c, -D, -15, -D); set_v3d(v, 7, hor_c,  D, -15, -D); set_v3d(v, 8, top_c,  D,  D, -D);
+set_v3d(v, 9, hor_c, -D, -15, -D); set_v3d(v,10, top_c,  D,  D, -D); set_v3d(v,11, top_c, -D,  D, -D);
+set_v3d(v,12, hor_c,  D, -15,  D); set_v3d(v,13, hor_c, -D, -15,  D); set_v3d(v,14, top_c, -D,  D,  D);
+set_v3d(v,15, hor_c,  D, -15,  D); set_v3d(v,16, top_c, -D,  D,  D); set_v3d(v,17, top_c,  D,  D,  D);
+set_v3d(v,18, hor_c, -D, -15,  D); set_v3d(v,19, hor_c, -D, -15, -D); set_v3d(v,20, top_c, -D,  D, -D);
+set_v3d(v,21, hor_c, -D, -15,  D); set_v3d(v,22, top_c, -D,  D, -D); set_v3d(v,23, top_c, -D,  D,  D);
+set_v3d(v,24, hor_c,  D, -15, -D); set_v3d(v,25, hor_c,  D, -15,  D); set_v3d(v,26, top_c,  D,  D,  D);
+set_v3d(v,27, hor_c,  D, -15, -D); set_v3d(v,28, top_c,  D,  D,  D); set_v3d(v,29, top_c,  D,  D, -D);
+sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 30, 0, v);
+draw_3d_box(0, -45.0f, 0, D * 2.0f, 60.0f, D * 2.0f, gnd_c, gnd_c);
+/* Полная луна и звёзды /
+draw_3d_box(-34.0f, 46.0f, -84.0f, 9.5f, 9.5f, 2.0f, 0xFFFFF4DC, 0xFFEEDDBB);
+draw_3d_box(-52.0f, 54.0f, -84.0f, 1.4f, 1.4f, 1.4f, 0xFFFFFFFF, 0xFFFFFFFF);
+draw_3d_box(-12.0f, 60.0f, -84.0f, 1.6f, 1.6f, 1.6f, 0xFFFFEECC, 0xFFFFEECC);
+draw_3d_box( 28.0f, 52.0f, -84.0f, 1.4f, 1.4f, 1.4f, 0xFFFFFFFF, 0xFFFFFFFF);
+draw_3d_box( 54.0f, 44.0f, -84.0f, 1.5f, 1.5f, 1.5f, 0xFFFFEECC, 0xFFFFEECC);
+draw_3d_box(-44.0f, 48.0f,  84.0f, 1.5f, 1.5f, 1.5f, 0xFFFFFFFF, 0xFFFFFFFF);
+draw_3d_box( 16.0f, 58.0f,  84.0f, 1.4f, 1.4f, 1.4f, 0xFFFFEECC, 0xFFFFEECC);
+draw_3d_box( 48.0f, 50.0f,  84.0f, 1.6f, 1.6f, 1.6f, 0xFFFFFFFF, 0xFFFFFFFF);
+/ Ночные силуэты гор и огни в ущелье */
+draw_3d_box(-84.0f, -4.0f, -25.0f, 8.0f, 26.0f, 55.0f, 0xFF281C18, 0xFF1E1512);
+draw_3d_box( 84.0f, -3.0f,  25.0f, 8.0f, 28.0f, 55.0f, 0xFF281C18, 0xFF1E1512);
+draw_3d_box(-79.0f, -8.0f, -18.0f, 1.5f, 1.5f, 1.5f, 0xFF44AAFF, 0xFF44AAFF);
+draw_3d_box( 79.0f, -9.0f,  14.0f, 1.5f, 1.5f, 1.5f, 0xFFFFAA44, 0xFFFFAA44);
+}
+sceGumPopMatrix();
+sceGuEnable(GU_DEPTH_TEST);
+}
+void draw_tracers(void) {
+if (!tracers) return;
+for (int i = 0; i < MAX_TRACERS; i++) {
+Tracer* t = tracers + i;
+if (t->timer > 0) {
+Vertex3D* v = (Vertex3D*)sceGuGetMemory(2 * sizeof(Vertex3D));
+set_v3d(v, 0, t->col, t->x0, t->y0, t->z0);
+set_v3d(v, 1, t->col, t->x1, t->y1, t->z1);
+sceGumDrawArray(GU_LINES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 2, 0, v);
+}
+}
+}
 void draw_resupply_locker(float x, float y, float z, int team) {
-    float dir = (team == 1) ? 1.0f : -1.0f;
-    unsigned int body = 0xFF565E66, dark = 0xFF2E3338, door = 0xFF6C7680, trim = (team == 1) ? 0xFFD07030 : 0xFF3535D0;
-    draw_3d_box(x, y, z, 0.72f, 2.20f, 1.40f, body, dark);
-    draw_3d_box(x + dir * 0.37f, y + 0.98f, z, 0.06f, 0.14f, 1.36f, trim, trim);
-    draw_3d_box(x + dir * 0.37f, y, z - 0.34f, 0.05f, 1.76f, 0.60f, door, body);
-    draw_3d_box(x + dir * 0.37f, y, z + 0.34f, 0.05f, 1.76f, 0.60f, door, body);
-    draw_3d_box(x + dir * 0.41f, y, z - 0.08f, 0.04f, 0.24f, 0.04f, 0xFFCCCCCC, 0xFF999999);
-    draw_3d_box(x + dir * 0.41f, y, z + 0.08f, 0.04f, 0.24f, 0.04f, 0xFFCCCCCC, 0xFF999999);
-    draw_3d_box(x + dir * 0.40f, y + 0.45f, z - 0.34f, 0.03f, 0.20f, 0.20f, 0xFFEEEEEE, 0xFFCCCCCC);
-    draw_3d_box(x + dir * 0.41f, y + 0.45f, z - 0.34f, 0.03f, 0.14f, 0.05f, 0xFF2222DD, 0xFF2222DD);
-    draw_3d_box(x + dir * 0.41f, y + 0.45f, z - 0.34f, 0.03f, 0.05f, 0.14f, 0xFF2222DD, 0xFF2222DD);
+float dir = (team == 1) ? 1.0f : -1.0f;
+unsigned int body = 0xFF565E66, dark = 0xFF2E3338, door = 0xFF6C7680, trim = (team == 1) ? 0xFFD07030 : 0xFF3535D0;
+draw_3d_box(x, y, z, 0.72f, 2.20f, 1.40f, body, dark);
+draw_3d_box(x + dir * 0.37f, y + 0.98f, z, 0.06f, 0.14f, 1.36f, trim, trim);
+draw_3d_box(x + dir * 0.37f, y, z - 0.34f, 0.05f, 1.76f, 0.60f, door, body);
+draw_3d_box(x + dir * 0.37f, y, z + 0.34f, 0.05f, 1.76f, 0.60f, door, body);
+draw_3d_box(x + dir * 0.41f, y, z - 0.08f, 0.04f, 0.24f, 0.04f, 0xFFCCCCCC, 0xFF999999);
+draw_3d_box(x + dir * 0.41f, y, z + 0.08f, 0.04f, 0.24f, 0.04f, 0xFFCCCCCC, 0xFF999999);
+draw_3d_box(x + dir * 0.40f, y + 0.45f, z - 0.34f, 0.03f, 0.20f, 0.20f, 0xFFEEEEEE, 0xFFCCCCCC);
+draw_3d_box(x + dir * 0.41f, y + 0.45f, z - 0.34f, 0.03f, 0.14f, 0.05f, 0xFF2222DD, 0xFF2222DD);
+draw_3d_box(x + dir * 0.41f, y + 0.45f, z - 0.34f, 0.03f, 0.05f, 0.14f, 0xFF2222DD, 0xFF2222DD);
 draw_3d_box(x + dir * 0.40f, y + 0.45f, z + 0.34f, 0.03f, 0.18f, 0.24f, 0xFF44AA55, 0xFF287735);
 }
 void draw_briefcase(float x, float y, float z, int team, float rot) {
@@ -520,7 +598,6 @@ if (ghost) { c1 = 0x66FFCC44; c2 = 0x66CC9922; met = 0x55AAAAAA; dark = 0x557777
 sceGumPushMatrix();
 ScePspFVector3 pos = { x, y, z };
 sceGumTranslate(&pos);
-/* Тренога с упорами /
 draw_3d_box(-0.26f, 0.16f,  0.26f, 0.10f, 0.32f, 0.10f, dark, dark);
 draw_3d_box( 0.26f, 0.16f,  0.26f, 0.10f, 0.32f, 0.10f, dark, dark);
 draw_3d_box( 0.00f, 0.16f, -0.30f, 0.10f, 0.32f, 0.10f, dark, dark);
@@ -529,26 +606,20 @@ draw_3d_box( 0.28f, 0.03f,  0.28f, 0.18f, 0.06f, 0.18f, met, dark);
 draw_3d_box( 0.00f, 0.03f, -0.32f, 0.18f, 0.06f, 0.18f, met, dark);
 draw_3d_box(0.0f, 0.34f, 0.0f, 0.36f, 0.08f, 0.36f, met, dark);
 draw_3d_box(0.0f, 0.46f, 0.0f, 0.18f, 0.20f, 0.18f, dark, dark);
-/ Поворотная башня /
 sceGumRotateY(yaw);
 draw_3d_box(0.0f, 0.72f, -0.02f, 0.48f, 0.36f, 0.56f, c1, c2);
 draw_3d_box(0.0f, 0.92f, -0.04f, 0.38f, 0.08f, 0.42f, met, dark);
-/ Боковой короб с патронной лентой /
 draw_3d_box(-0.30f, 0.70f, -0.04f, 0.16f, 0.28f, 0.32f, 0xFF3E4A3A, dark);
 draw_3d_box(-0.23f, 0.80f,  0.04f, 0.08f, 0.05f, 0.14f, yel, 0xFF886622);
-/ Блок 4 стволов /
 draw_3d_box(0.0f, 0.72f, 0.32f, 0.24f, 0.22f, 0.16f, met, dark);
 draw_3d_box(-0.06f, 0.75f, 0.52f, 0.05f, 0.05f, 0.42f, dark, dark);
 draw_3d_box( 0.06f, 0.75f, 0.52f, 0.05f, 0.05f, 0.42f, dark, dark);
 draw_3d_box(-0.06f, 0.67f, 0.52f, 0.05f, 0.05f, 0.42f, dark, dark);
 draw_3d_box( 0.06f, 0.67f, 0.52f, 0.05f, 0.05f, 0.42f, dark, dark);
 draw_3d_box(0.0f, 0.71f, 0.68f, 0.20f, 0.18f, 0.05f, met, dark);
-/ Оптический сенсор */
 draw_3d_box(0.16f, 0.95f, 0.12f, 0.12f, 0.12f, 0.18f, dark, dark);
 draw_3d_box(0.16f, 0.95f, 0.22f, 0.08f, 0.08f, 0.03f, (team == 1) ? 0xFFFFAA22 : 0xFF2222FF, dark);
-if (fire_flash > 0 && !ghost) {
-draw_3d_box(0.0f, 0.71f, 0.80f, 0.26f, 0.26f, 0.22f, 0xFF44EEFF, 0xFF1188FF);
-}
+if (fire_flash > 0 && !ghost) draw_3d_box(0.0f, 0.71f, 0.80f, 0.26f, 0.26f, 0.22f, 0xFF44EEFF, 0xFF1188FF);
 sceGumPopMatrix();
 }
 void draw_scattergun_model(void) {
@@ -561,6 +632,64 @@ draw_3d_box(-0.026f, 0.05f, -0.34f, 0.042f, 0.045f, 0.56f, steel, dark);
 draw_3d_box(0.026f, 0.05f, -0.34f, 0.042f, 0.045f, 0.56f, steel, dark);
 draw_3d_box(0.0f, -0.01f, -0.26f, 0.075f, 0.055f, 0.28f, wood, wood_d);
 draw_3d_box(0.0f, 0.085f, -0.58f, 0.02f, 0.03f, 0.03f, 0xFFEEEEEE, 0xFFAAAAAA);
+}
+void draw_weapon_model(int cls, int team, float spin_angle) {
+unsigned int wood = 0xFF345682, wood_d = 0xFF223A5A, steel = 0xFF68707A, dark = 0xFF22252A, white = 0xFFEEEEEE;
+unsigned int suit = (team == 1) ? 0xFFE08030 : 0xFF3535E0;
+unsigned int suit_d = (team == 1) ? 0xFFA05015 : 0xFF1818A0;
+if (cls == 1) {
+draw_scattergun_model();
+} else if (cls == 2) {
+draw_3d_box(0.0f, 0.10f, -0.15f, 0.18f, 0.18f, 1.05f, 0xFF3E5240, 0xFF28382A);
+draw_3d_box(0.0f, 0.10f, -0.72f, 0.22f, 0.22f, 0.15f, dark, dark);
+draw_3d_box(0.0f, 0.10f,  0.42f, 0.20f, 0.20f, 0.12f, dark, dark);
+draw_3d_box(0.0f, -0.04f, -0.02f, 0.06f, 0.12f, 0.10f, wood, wood_d);
+draw_3d_box(0.10f, 0.18f, -0.25f, 0.04f, 0.08f, 0.12f, steel, dark);
+} else if (cls == 3) {
+draw_3d_box(0.0f, 0.02f, -0.14f, 0.14f, 0.15f, 0.86f, steel, dark);
+draw_3d_box(0.0f, -0.10f, -0.04f, 0.15f, 0.16f, 0.34f, suit, suit_d);
+draw_3d_box(0.0f, 0.02f, -0.62f, 0.11f, 0.11f, 0.16f, dark, dark);
+draw_3d_box(0.03f, -0.01f, -0.74f, 0.04f, 0.04f, 0.12f, 0xFF2299FF, 0xFF1166CC);
+} else if (cls == 4) {
+draw_3d_box(0.0f, -0.02f, 0.22f, 0.08f, 0.12f, 0.26f, wood, wood_d);
+draw_3d_box(0.0f, 0.02f, -0.04f, 0.22f, 0.22f, 0.24f, 0xFF484E56, dark);
+draw_3d_box(0.0f, 0.04f, -0.34f, 0.12f, 0.12f, 0.44f, dark, steel);
+draw_3d_box(0.0f, -0.05f, -0.28f, 0.06f, 0.09f, 0.12f, wood, wood_d);
+} else if (cls == 5) {
+draw_3d_box(0.0f, 0.0f, -0.16f, 0.25f, 0.25f, 0.62f, dark, steel);
+draw_3d_box(0.0f, -0.14f, -0.02f, 0.20f, 0.15f, 0.26f, 0xFF383C42, dark);
+draw_3d_box(0.0f, 0.14f, -0.22f, 0.18f, 0.04f, 0.30f, steel, dark);
+sceGumPushMatrix();
+ScePspFVector3 bp = { 0.0f, 0.0f, -0.68f };
+sceGumTranslate(&bp);
+sceGumRotateZ(spin_angle);
+draw_3d_box(-0.05f, 0.05f, 0.0f, 0.04f, 0.04f, 0.54f, steel, dark);
+draw_3d_box( 0.05f, 0.05f, 0.0f, 0.04f, 0.04f, 0.54f, steel, dark);
+draw_3d_box(-0.05f,-0.05f, 0.0f, 0.04f, 0.04f, 0.54f, steel, dark);
+draw_3d_box( 0.05f,-0.05f, 0.0f, 0.04f, 0.04f, 0.54f, steel, dark);
+draw_3d_box(0.0f, 0.0f, -0.18f, 0.15f, 0.15f, 0.05f, dark, dark);
+sceGumPopMatrix();
+} else if (cls == 6) {
+draw_3d_box(0.0f, -0.02f, 0.20f, 0.08f, 0.12f, 0.32f, wood, wood_d);
+draw_3d_box(0.0f, 0.02f, -0.06f, 0.09f, 0.11f, 0.28f, steel, dark);
+draw_3d_box(0.0f, 0.05f, -0.38f, 0.05f, 0.05f, 0.54f, dark, steel);
+draw_3d_box(0.0f, -0.01f, -0.32f, 0.08f, 0.06f, 0.22f, wood, wood_d);
+} else if (cls == 7) {
+draw_3d_box(0.0f, 0.02f, -0.08f, 0.17f, 0.18f, 0.58f, white, 0xFFCCCCCC);
+draw_3d_box(0.0f, 0.02f, -0.46f, 0.11f, 0.11f, 0.24f, suit, suit_d);
+draw_3d_box(0.0f, 0.02f, -0.62f, 0.14f, 0.14f, 0.10f, steel, dark);
+draw_3d_box(0.0f, 0.14f, -0.10f, 0.04f, 0.06f, 0.24f, steel, dark);
+} else if (cls == 8) {
+draw_3d_box(0.0f, -0.02f, 0.22f, 0.08f, 0.13f, 0.36f, wood, wood_d);
+draw_3d_box(0.0f, 0.01f, -0.12f, 0.09f, 0.11f, 0.44f, wood, wood_d);
+draw_3d_box(0.0f, 0.04f, -0.52f, 0.04f, 0.04f, 0.66f, dark, steel);
+draw_3d_box(0.0f, 0.12f, -0.14f, 0.06f, 0.06f, 0.36f, dark, dark);
+draw_3d_box(0.0f, 0.12f, -0.34f, 0.08f, 0.08f, 0.06f, 0xFF88CCFF, dark);
+} else {
+draw_3d_box(0.0f, 0.0f, -0.12f, 0.05f, 0.07f, 0.24f, dark, steel);
+draw_3d_box(0.0f, 0.01f, -0.24f, 0.07f, 0.08f, 0.04f, steel, dark);
+draw_3d_box(0.0f, 0.01f, -0.36f, 0.02f, 0.04f, 0.24f, white, 0xFFBBBBBB);
+}
 }
 void draw_character_model(int cls, int team, int uber, float walk_phase, int third_person) {
 unsigned int suit = (team == 1) ? 0xFFE08030 : 0xFF3535E0;
@@ -600,49 +729,40 @@ draw_3d_box(0, -0.32f, 0, (cls == 5) ? 0.23f : 0.19f, 0.56f, 0.21f, pants, pants
 draw_3d_box(0, -0.62f, 0.04f, 0.21f, 0.14f, 0.29f, dark, dark); sceGumPopMatrix();
 draw_3d_box(0, 1.04f, 0, bw, bh, (cls == 5) ? 0.40f : 0.34f, suit, suit_d);
 if (cls == 2) {
-/* Солдат: нагрудный ремень, 2 гранаты и пояс /
 draw_3d_box(0.0f, 1.12f, 0.0f, bw + 0.03f, 0.08f, 0.36f, vest, dark);
 draw_3d_box(-0.15f, 1.18f, 0.18f, 0.10f, 0.16f, 0.07f, 0xFF3E5240, dark);
 draw_3d_box( 0.15f, 1.18f, 0.18f, 0.10f, 0.16f, 0.07f, 0xFF3E5240, dark);
 draw_3d_box(0.0f, 0.80f, 0.0f, bw + 0.03f, 0.08f, 0.36f, dark, dark);
 } else if (cls == 3) {
-/ Пиро: кислородный баллон на спине с вентилем /
 draw_3d_box(0.0f, 1.08f, -0.23f, 0.24f, 0.54f, 0.18f, 0xFF484C54, dark);
 draw_3d_box(0.0f, 1.36f, -0.23f, 0.10f, 0.08f, 0.10f, yel, dark);
 draw_3d_box(0.0f, 1.12f, 0.0f, bw + 0.03f, 0.08f, 0.36f, dark, dark);
 } else if (cls == 4) {
-/ Подрывник: бронежилет и 2 гранатных заряда на груди /
 draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.54f, 0.36f, vest, vest);
 draw_3d_box(-0.14f, 1.16f, 0.19f, 0.08f, 0.14f, 0.05f, yel, dark);
 draw_3d_box( 0.14f, 1.16f, 0.19f, 0.08f, 0.14f, 0.05f, yel, dark);
 draw_3d_box(0.0f, 0.80f, 0.0f, bw + 0.03f, 0.08f, 0.36f, dark, dark);
 } else if (cls == 5) {
-/ Пулемётчик: разгрузочный жилет, пулемётная лента и пояс /
 draw_3d_box(0, 1.06f, 0.02f, bw + 0.04f, 0.58f, 0.42f, vest, vest);
 draw_3d_box(0.0f, 1.12f, 0.22f, 0.58f, 0.10f, 0.05f, yel, 0xFF886622);
 draw_3d_box(0.0f, 0.78f, 0.0f, bw + 0.04f, 0.09f, 0.42f, dark, dark);
 } else if (cls == 6) {
-/ Инженер: рабочий комбинезон, пояс с инструментами и гаечный ключ /
 draw_3d_box(0, 1.00f, 0.02f, bw + 0.02f, 0.56f, 0.36f, 0xFF355880, 0xFF254060);
 draw_3d_box(0, 0.78f, 0.0f, bw + 0.04f, 0.09f, 0.38f, 0xFF3A4E68, dark);
 draw_3d_box(-0.22f, 0.76f, 0.16f, 0.10f, 0.14f, 0.08f, met, dark);
 } else if (cls == 7) {
-/ Медик: белый халат, галстук и лечебный ранец на спине /
 draw_3d_box(0, 0.96f, 0, bw + 0.03f, 0.78f, 0.36f, white, 0xFFCCCCCC);
 draw_3d_box(0, 1.22f, 0.18f, 0.08f, 0.22f, 0.03f, suit_d, suit_d);
 draw_3d_box(0, 1.10f, -0.24f, 0.32f, 0.48f, 0.18f, met, dark);
 } else if (cls == 8) {
-/ Снайпер: жилет с карманами, патрон и колчан на спине /
 draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.54f, 0.36f, 0xFF3C4C5C, 0xFF283440);
 draw_3d_box(0.15f, 1.14f, 0.18f, 0.10f, 0.16f, 0.05f, yel, dark);
 draw_3d_box(0.0f, 1.08f, -0.20f, 0.24f, 0.42f, 0.12f, 0xFF3E3A36, dark);
 } else if (cls == 9) {
-/ Шпион: белая рубашка и галстук */
 draw_3d_box(0, 1.18f, 0.17f, 0.16f, 0.24f, 0.04f, white, suit_d);
 draw_3d_box(0, 1.04f, 0.17f, 0.05f, 0.22f, 0.04f, suit_d, suit_d);
 }
 }
-/* Голова и головные уборы */
 draw_3d_box(0, 1.56f, 0, 0.28f, 0.32f, 0.28f, (cls == 3) ? 0xFF28282C : skin, (cls == 3) ? 0xFF1A1A1E : skin);
 if (cls == 1) {
 draw_3d_box(0, 1.72f, -0.01f, 0.31f, 0.09f, 0.31f, dark, dark);
@@ -679,7 +799,6 @@ draw_3d_box(0, 1.56f, 0.01f, 0.31f, 0.33f, 0.31f, suit_d, suit_d);
 draw_3d_box(-0.06f, 1.59f, 0.16f, 0.08f, 0.05f, 0.02f, skin, skin);
 draw_3d_box( 0.06f, 1.59f, 0.16f, 0.08f, 0.05f, 0.02f, skin, skin);
 }
-/* Руки */
 sceGumPushMatrix(); ScePspFVector3 a1 = { -(bw * 0.5f + 0.10f), 1.32f, 0 }; sceGumTranslate(&a1); sceGumRotateX(-sw * 0.7f);
 draw_3d_box(0, -0.22f, 0, 0.15f, 0.44f, 0.15f, (cls == 1) ? skin : ((cls == 7) ? white : suit), suit_d);
 draw_3d_box(0, -0.45f, 0, 0.14f, 0.16f, 0.14f, (cls == 1) ? white : ((cls==3||cls==7||cls==9)?dark:skin), skin); sceGumPopMatrix();
@@ -687,26 +806,16 @@ sceGumPushMatrix(); ScePspFVector3 a2 = { (bw * 0.5f + 0.10f), 1.32f, 0.08f }; s
 draw_3d_box(0, -0.20f, 0, 0.15f, 0.42f, 0.15f, (cls == 1) ? skin : ((cls == 7) ? white : suit), suit_d);
 draw_3d_box(0, -0.42f, 0, 0.14f, 0.16f, 0.14f, (cls == 1) ? white : ((cls==3||cls==6||cls==7||cls==9)?dark:skin), skin); sceGumPopMatrix();
 }
-/* Оружие в руках */
 sceGumPushMatrix();
 if (third_person) { ScePspFVector3 wp = { bw * 0.5f + 0.12f, 1.08f, 0.42f }; sceGumTranslate(&wp); }
-if (cls == 1) draw_scattergun_model();
-else if (cls == 2) { draw_3d_box(0, 0.10f, -0.15f, 0.18f, 0.18f, 1.05f, 0xFF3E5240, 0xFF28382A); draw_3d_box(0, 0.10f, -0.72f, 0.21f, 0.21f, 0.14f, dark, dark); }
-else if (cls == 3) { draw_3d_box(0, 0.0f, -0.15f, 0.14f, 0.16f, 0.85f, met, dark); draw_3d_box(0, 0.02f, -0.62f, 0.07f, 0.07f, 0.32f, 0xFF2288EE, 0xFF1155AA); }
-else if (cls == 4) { draw_3d_box(0, 0.0f, -0.10f, 0.16f, 0.18f, 0.58f, dark, met); draw_3d_box(0, 0.02f, -0.25f, 0.22f, 0.22f, 0.26f, met, dark); }
-else if (cls == 5) { draw_3d_box(0, 0.0f, -0.20f, 0.24f, 0.24f, 0.85f, dark, met); draw_3d_box(0, 0.0f, -0.72f, 0.16f, 0.16f, 0.55f, met, dark); }
-else if (cls == 6) { draw_3d_box(0, 0.0f, -0.10f, 0.10f, 0.14f, 0.65f, met, dark); draw_3d_box(0, 0.05f, -0.35f, 0.07f, 0.07f, 0.50f, dark, dark); }
-else if (cls == 7) { draw_3d_box(0, 0.0f, -0.10f, 0.18f, 0.18f, 0.68f, white, met); draw_3d_box(0, 0.02f, -0.52f, 0.12f, 0.12f, 0.24f, suit, suit_d); }
-else if (cls == 8) { draw_3d_box(0, 0.0f, -0.25f, 0.09f, 0.13f, 1.15f, 0xFF3A5272, 0xFF263850); draw_3d_box(0, 0.11f, -0.20f, 0.07f, 0.07f, 0.44f, dark, dark); }
-else if (cls == 9) { draw_3d_box(0, 0.0f, -0.12f, 0.05f, 0.07f, 0.24f, dark, met); draw_3d_box(0, 0.01f, -0.34f, 0.02f, 0.04f, 0.24f, white, met); }
+draw_weapon_model(cls, team, walk_phase * 2.5f);
 sceGumPopMatrix();
 }
 void draw_viewmodel(int cls, int team, float bob, float recoil, int reload_timer, int pda_open, int cloak, int sniper_zoom, float minigun_angle) {
 if (cls == 8 && sniper_zoom) return;
 unsigned int glove = (team == 1) ? 0xFF995522 : 0xFF222299;
-if (cls == 3 || cls == 6 || cls == 9) glove = 0xFF25282E;
+if (cls == 3 || cls == 6 || cls == 7 || cls == 9) glove = 0xFF25282E;
 if (cloak) glove = (glove & 0x00FFFFFF) | 0x55000000;
-/* Плавный наклон и отвод оружия во время перезарядки */
 float rel_prog = (reload_timer > 0) ? sinf(((float)reload_timer / 45.0f) * 3.14159f) : 0.0f;
 sceGumMatrixMode(GU_PROJECTION); sceGumPushMatrix(); sceGumLoadIdentity();
 sceGumPerspective(60.0f, 480.0f / 272.0f, 0.05f, 10.0f);
@@ -732,1165 +841,1407 @@ draw_scattergun_model();
 draw_3d_box(-0.08f, -0.02f, -0.10f, 0.34f, 0.24f, 0.03f, 0xFFFF9933, 0xFFCC5511);
 draw_3d_box(-0.08f, -0.02f, -0.08f, 0.28f, 0.18f, 0.01f, 0xFFFFFFFF, 0xFFCCCCCC);
 draw_3d_box(0.08f, -0.12f, 0.04f, 0.12f, 0.12f, 0.18f, glove, glove);
-} else if (cls == 5) {
-unsigned int met = 0xFF68707A, dark = 0xFF22252A;
-draw_3d_box(0.0f, -0.08f, 0.
-12f, 0.12f, 0.12f, 0.26f, glove, glove);
-draw_3d_box(0.0f, 0.0f, -0.20f, 0.24f, 0.24f, 0.65f, dark, met);
-sceGumPushMatrix();
-ScePspFVector3 bp = { 0.0f, 0.0f, -0.72f };
-sceGumTranslate(&bp);
-sceGumRotateZ(minigun_angle);
-draw_3d_box(-0.05f, 0.05f, 0.0f, 0.04f, 0.04f, 0.55f, met, dark);
-draw_3d_box(0.05f, 0.05f, 0.0f, 0.04f, 0.04f, 0.55f, met, dark);
-draw_3d_box(-0.05f, -0.05f, 0.0f, 0.04f, 0.04f, 0.55f, met, dark);
-draw_3d_box(0.05f, -0.05f, 0.0f, 0.04f, 0.04f, 0.55f, met, dark);
-sceGumPopMatrix();
 } else {
 draw_3d_box(0.0f, -0.08f, 0.12f, 0.12f, 0.12f, 0.26f, glove, glove);
-draw_character_model(cls, team, 0, 0.0f, 0);
+draw_weapon_model(cls, team, minigun_angle);
 }
 sceGumPopMatrix();
 sceGumMatrixMode(GU_VIEW); sceGumPopMatrix();
 sceGumMatrixMode(GU_PROJECTION); sceGumPopMatrix();
 sceGumMatrixMode(GU_MODEL);
 }
-int check_collision(float nx, float ny, float nz, int team, int ignore_gates) {
-    if (!map_boxes) return 0;
-    float r = 0.42f;
+int check_collision(float x, float y, float z, float r, float h, int team, float* out_ground) {
+    float g = -10.0f;
     for (int i = 0; i < map_count; i++) {
         MapBox* b = map_boxes + i;
-        if (b->gate_team != 0) {
-            if (ignore_gates) continue;
-            if (setup_timer <= 0 && b->gate_team == team) continue;
-        }
-        float hx = b->sx * 0.5f + r, hy = b->sy * 0.5f, hz = b->sz * 0.5f + r;
-        if (fabsf(nx - b->x) < hx && fabsf(nz - b->z) < hz) {
-            if (ny + 1.55f > b->y - hy && ny + 0.52f < b->y + hy) return 1;
-        }
-    }
-    return 0;
-}
-
-float get_floor_y(float x, float y, float z) {
-    if (!map_boxes) return -10.0f;
-    float max_y = -10.0f;
-    for (int i = 0; i < map_count; i++) {
-        MapBox* b = map_boxes + i;
-        if (b->gate_team != 0) continue;
-        if (fabsf(x - b->x) < b->sx * 0.5f + 0.35f && fabsf(z - b->z) < b->sz * 0.5f + 0.35f) {
-            float top = b->y + b->sy * 0.5f;
-            if (top <= y + 0.65f && top > max_y) max_y = top;
+        if (b->gate_team != 0 && b->gate_team == team && setup_timer == 0) continue;
+        float bx0 = b->x - b->sx * 0.5f, bx1 = b->x + b->sx * 0.5f;
+        float by0 = b->y - b->sy * 0.5f, by1 = b->y + b->sy * 0.5f;
+        float bz0 = b->z - b->sz * 0.5f, bz1 = b->z + b->sz * 0.5f;
+        if (x + r > bx0 && x - r < bx1 && z + r > bz0 && z - r < bz1) {
+            if (by1 <= y + 0.55f && by1 > g) g = by1;
+            if (y + h > by0 && y + 0.56f < by1) return 1;
         }
     }
-    return max_y;
-}
-
-int line_blocked_by_wall(float x0, float z0, float x1, float z1) {
-    if (!map_boxes) return 0;
-    for (int s = 1; s < 10; s++) {
-        float t = (float)s / 10.0f;
-        float px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t;
-        for (int i = 0; i < map_count; i++) {
-            MapBox* b = map_boxes + i;
-            if (b->gate_team != 0) continue;
-            if (b->sy >= 2.5f && b->y - b->sy * 0.5f < 1.5f) {
-                if (fabsf(px - b->x) < b->sx * 0.5f && fabsf(pz - b->z) < b->sz * 0.5f) return 1;
+    if (lockers) {
+        for (int i = 0; i < 2; i++) {
+            Locker* lk = lockers + i;
+            float lx0 = lk->x - 0.38f, lx1 = lk->x + 0.38f;
+            float ly0 = lk->y - 1.10f, ly1 = lk->y + 1.10f;
+            float lz0 = lk->z - 0.72f, lz1 = lk->z + 0.72f;
+            if (x + r > lx0 && x - r < lx1 && z + r > lz0 && z - r < lz1) {
+                if (ly1 <= y + 0.55f && ly1 > g) g = ly1;
+                if (y + h > ly0 && y + 0.56f < ly1) return 1;
             }
         }
     }
+    if (out_ground) *out_ground = g;
     return 0;
 }
 
-int get_class_max_hp(int cls) {
-    if (cls == 1 || cls == 6 || cls == 8 || cls == 9) return 125;
-    if (cls == 2) return 200;
-    if (cls == 3 || cls == 4) return 175;
-    if (cls == 5) return 300;
-    if (cls == 7) return 150;
+int seg_hits_box(float x0, float y0, float z0, float x1, float y1, float z1, MapBox* b) {
+    float minx = b->x - b->sx * 0.5f, maxx = b->x + b->sx * 0.5f;
+    float miny = b->y - b->sy * 0.5f, maxy = b->y + b->sy * 0.5f;
+    float minz = b->z - b->sz * 0.5f, maxz = b->z + b->sz * 0.5f;
+    float tmin = 0.0f, tmax = 1.0f;
+    float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+    if (fabsf(dx) < 1e-6f) { if (x0 < minx || x0 > maxx) return 0; }
+    else {
+        float t1 = (minx - x0) / dx, t2 = (maxx - x0) / dx;
+        if (t1 > t2) { float t = t1; t1 = t2; t2 = t; }
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return 0;
+    }
+    if (fabsf(dy) < 1e-6f) { if (y0 < miny || y0 > maxy) return 0; }
+    else {
+        float t1 = (miny - y0) / dy, t2 = (maxy - y0) / dy;
+        if (t1 > t2) { float t = t1; t1 = t2; t2 = t; }
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return 0;
+    }
+    if (fabsf(dz) < 1e-6f) { if (z0 < minz || z0 > maxz) return 0; }
+    else {
+        float t1 = (minz - z0) / dz, t2 = (maxz - z0) / dz;
+        if (t1 > t2) { float t = t1; t1 = t2; t2 = t; }
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return 0;
+    }
+    return 1;
+}
+
+int has_line_of_sight(float x0, float y0, float z0, float x1, float y1, float z1) {
+    for (int i = 0; i < map_count; i++) {
+        MapBox* b = map_boxes + i;
+        if (b->gate_team != 0 && setup_timer == 0) continue;
+        if (b->y - b->sy * 0.5f > 3.0f && y0 < 3.0f && y1 < 3.0f) continue;
+        if (b->y + b->sy * 0.5f <= 0.1f && y0 > 0.2f && y1 > 0.2f) continue;
+        if (seg_hits_box(x0, y0, z0, x1, y1, z1, b)) return 0;
+    }
+    return 1;
+}
+
+const char* get_class_name(int c) {
+    if (c == 1) return "1. SCOUT";
+    if (c == 2) return "2. SOLDIER";
+    if (c == 3) return "3. PYRO";
+    if (c == 4) return "4. DEMOMAN";
+    if (c == 5) return "5. HEAVY";
+    if (c == 6) return "6. ENGINEER";
+    if (c == 7) return "7. MEDIC";
+    if (c == 8) return "8. SNIPER";
+    return "9. SPY";
+}
+
+const char* get_class_short(int c) {
+    if (c == 1) return "Scout";
+    if (c == 2) return "Soldier";
+    if (c == 3) return "Pyro";
+    if (c == 4) return "Demoman";
+    if (c == 5) return "Heavy";
+    if (c == 6) return "Engineer";
+    if (c == 7) return "Medic";
+    if (c == 8) return "Sniper";
+    return "Spy";
+}
+
+const char* get_class_tip(int c) {
+    if (c == 1) return "Double Jump (Up) + Scattergun!";
+    if (c == 2) return "Rocket Jump + Splash damage.";
+    if (c == 3) return "Hold R to burn + Afterburn!";
+    if (c == 4) return "Launch explosives at enemies.";
+    if (c == 5) return "L: Spin Minigun | R: Fire!";
+    if (c == 6) return "L: Blueprint | R: Build Sentry";
+    if (c == 7) return "Hold R on ally | L: 9s Uber";
+    if (c == 8) return "L: Sniper Scope | R: High DMG";
+    return "L: Cloak | R: 1-Hit Backstab";
+}
+
+int get_class_hp(int c) {
+    if (c == 5) return 300;
+    if (c == 2) return 200;
+    if (c == 3 || c == 4) return 175;
+    if (c == 7) return 150;
     return 125;
 }
 
-int get_class_clip_max(int cls) {
-    if (cls == 1 || cls == 6) return 6;
-    if (cls == 2 || cls == 4) return 4;
-    if (cls == 3) return 200;
-    if (cls == 5) return 200;
-    if (cls == 7) return 40;
-    if (cls == 8) return 25;
-    return 6;
+int get_class_clip(int c) {
+    if (c == 3 || c == 5) return 200;
+    if (c == 7) return 100;
+    if (c == 8) return 25;
+    if (c == 1 || c == 6) return 6;
+    if (c == 2 || c == 4) return 4;
+    return 1;
 }
 
-int get_class_reserve_max(int cls) {
-    if (cls == 1 || cls == 6) return 32;
-    if (cls == 2) return 20;
-    if (cls == 4) return 16;
-    if (cls == 7) return 150;
-    if (cls == 9) return 24;
+int get_class_res(int c) {
+    if (c == 1 || c == 6) return 32;
+    if (c == 2) return 20;
+    if (c == 4) return 16;
     return 0;
 }
 
-void get_class_weapon_stats(int cls, int* dmg, int* cd, float* range) {
-    if (cls == 1) { *dmg = 68; *cd = 32; *range = 15.0f; }
-    else if (cls == 2) { *dmg = 82; *cd = 42; *range = 24.0f; }
-    else if (cls == 3) { *dmg = 12; *cd = 5; *range = 7.2f; }
-    else if (cls == 4) { *dmg = 88; *cd = 38; *range = 22.0f; }
-    else if (cls == 5) { *dmg = 14; *cd = 6; *range = 19.0f; }
-    else if (cls == 6) { *dmg = 58; *cd = 32; *range = 15.0f; }
-    else if (cls == 7) { *dmg = 11; *cd = 7; *range = 16.0f; }
-    else if (cls == 8) { *dmg = 95; *cd = 55; *range = 36.0f; }
-    else { *dmg = 42; *cd = 26; *range = 16.0f; }
+float get_class_spd(int c) {
+    if (c == 1) return 0.185f;
+    if (c == 7 || c == 9) return 0.15f;
+    if (c == 5) return 0.105f;
+    if (c == 2) return 0.115f;
+    if (c == 4) return 0.13f;
+    return 0.14f;
 }
 
-const char* get_class_name(int cls) {
-    if (cls == 1) return "SCOUT";
-    if (cls == 2) return "SOLDIER";
-    if (cls == 3) return "PYRO";
-    if (cls == 4) return "DEMOMAN";
-    if (cls == 5) return "HEAVY";
-    if (cls == 6) return "ENGINEER";
-    if (cls == 7) return "MEDIC";
-    if (cls == 8) return "SNIPER";
-    if (cls == 9) return "SPY";
-    return "SCOUT";
+void get_fair_weapon_stats(int c, int* dmg, int* cd, float* range) {
+    if (c == 1) { *dmg = 38; *cd = 24; *range = 22.0f; }
+    else if (c == 2) { *dmg = 65; *cd = 32; *range = 34.0f; }
+    else if (c == 3) { *dmg = 12; *cd = 4;  *range = 7.5f; }
+    else if (c == 4) { *dmg = 68; *cd = 30; *range = 30.0f; }
+    else if (c == 5) { *dmg = 12; *cd = 5;  *range = 26.0f; }
+    else if (c == 6) { *dmg = 36; *cd = 24; *range = 22.0f; }
+    else if (c == 7) { *dmg = 14; *cd = 8;  *range = 20.0f; }
+    else if (c == 8) { *dmg = 75; *cd = 38; *range = 48.0f; }
+    else { *dmg = 40; *cd = 26; *range = 20.0f; }
 }
 
-const char* get_bot_name(int idx) {
-    if (idx == 0) return "Lemon";
-    if (idx == 1) return "Desnata";
-    if (idx == 2) return "Swamp";
-    if (idx == 3) return "Anomeor_";
-    if (idx == 4) return "Zhishkek";
-    if (idx == 5) return "Trdelko";
-    if (idx == 6) return "ALOPEX";
-    if (idx == 7) return "Mundy";
+const char* get_bot_name(int b) {
+    if (b == 0) return "Lemon";
+    if (b == 1) return "Desnata";
+    if (b == 2) return "Swamp";
+    if (b == 3) return "Anomeor_";
+    if (b == 4) return "Zhishkek";
+    if (b == 5) return "Trdelko";
+    if (b == 6) return "ALOPEX";
+    if (b == 7) return "Mundy";
     return "Ludwig";
 }
 
-const char* get_map_name(int idx) {
-    if (idx == 0) return "CTF_TURBINE";
-    if (idx == 1) return "CTF_2FORT";
-    return "CTF_DOUBLECROSS";
-}
+void setup_match_bots(int player_team, int player_class) {
+    int ally_t = player_team;
+    int enemy_t = (player_team == 1) ? 2 : 1;
 
-const char* get_menu_item(int idx) {
-    if (idx == 0) return "FIND A GAME";
-    if (idx == 1) return "CLASS LOADOUT";
-    if (idx == 2) return "OPTIONS";
-    if (idx == 3) return "CREDITS";
-    return "QUIT";
-}
+    int* ally_cls = (int*)malloc(4 * sizeof(int));
+    int* enemy_cls = (int*)malloc(5 * sizeof(int));
 
-const char* get_pause_item(int idx) {
-    if (idx == 0) return "RESUME GAME";
-    if (idx == 1) return "CHANGE CLASS";
-    if (idx == 2) return "CHANGE TEAM";
-    return "DISCONNECT";
-}
-
-void get_bot_spawn(int team, int idx, float* ox, float* oz, float* oyaw) {
-    float bx = (team == 1) ? spawn_blu_x : spawn_red_x;
-    float bz = (team == 1) ? spawn_blu_z : spawn_red_z;
-    float s = (team == 1) ? -1.0f : 1.0f;
-    *ox = bx + ((idx % 2 == 0) ? -1.1f : 1.1f);
-    *oz = bz + s * (1.2f * (idx / 2));
-    *oyaw = (team == 1) ? spawn_blu_yaw : spawn_red_yaw;
-}
-
-void init_bots(int player_team) {
-    int* blu_classes = (int*)malloc(5 * sizeof(int));
-    int* red_classes = (int*)malloc(5 * sizeof(int));
-    int blu_has_eng = 0, red_has_eng = 0;
-
-    /* 100% Медик в обеих командах (формат 5 на 5) */
-    int blu_med_slot = rand() % 4;
+    int ally_med = (player_class == 7) ? -1 : (rand() % 4);
     for (int i = 0; i < 4; i++) {
-        if (i == blu_med_slot) *(blu_classes + i) = 7;
+        if (i == ally_med) *(ally_cls + i) = 7;
         else {
             int c = 1 + (rand() % 9);
             if (c == 7) c = 1 + (rand() % 6);
-            *(blu_classes + i) = c;
-            if (c == 6) blu_has_eng = 1;
+            *(ally_cls + i) = c;
         }
     }
-    int red_med_slot = rand() % 5;
+
+    int enemy_med = rand() % 5;
     for (int i = 0; i < 5; i++) {
-        if (i == red_med_slot) *(red_classes + i) = 7;
+        if (i == enemy_med) *(enemy_cls + i) = 7;
         else {
             int c = 1 + (rand() % 9);
             if (c == 7) c = 1 + (rand() % 6);
-            *(red_classes + i) = c;
-            if (c == 6) red_has_eng = 1;
+            *(enemy_cls + i) = c;
         }
     }
 
-    int blu_idx = 0, red_idx = 0;
-    for (int i = 0; i < MAX_BOTS; i++) {
-        Bot* b = bots + i;
-        int team = (i < 4) ? player_team : ((player_team == 1) ? 2 : 1);
-        int slot = (team == 1) ? blu_idx++ : red_idx++;
-        int cls = (team == 1) ? *(blu_classes + slot) : *(red_classes + slot);
-        int has_eng = (team == 1) ? blu_has_eng : red_has_eng;
-        b->active = 1; b->team = team; b->cls = cls;
-        b->max_hp = get_class_max_hp(cls); b->hp = b->max_hp;
-        b->dead_timer = 0; b->fire_cd = 15 + (i * 5); b->has_intel = 0; b->wp = 0;
-        b->kills = 0; b->deaths = 0; b->score = 0; b->burn_timer = 0;
-        /* Один бот-Инженер с шансом 50% охраняет разведданные */
-        if (cls == 6 && (rand() % 2) == 0) b->role = 1;
-        else if (!has_eng && slot == 0 && (rand() % 4) == 0) b->role = 1;
-        else b->role = 0;
-        b->walk = 0.0f; b->stuck_timer = 0.0f;
-        b->name = get_bot_name(i);
-        get_bot_spawn(team, slot, &b->x, &b->z, &b->yaw);
-        b->y = get_floor_y(b->x, 2.0f, b->z);
-        if (b->y < -5.0f) b->y = 0.0f;
-        b->last_x = b->x; b->last_z = b->z;
-    }
-    free(blu_classes);
-    free(red_classes);
-}
+    int ally_guard_used = 0;
+    int enemy_guard_used = 0;
 
-void move_bot_smart(Bot* b, float tx, float tz, float spd) {
-    float dx = tx - b->x, dz = tz - b->z;
-    float d = dist_2d(dx, dz);
-    if (d < 0.05f) return;
-    float vx = (dx / d) * spd, vz = (dz / d) * spd;
-    b->yaw = atan2f(dx, dz);
-    int blocked_x = check_collision(b->x + vx, b->y, b->z, b->team, 1);
-    int blocked_z = check_collision(b->x, b->y, b->z + vz, b->team, 1);
-    if (!blocked_x) b->x += vx;
-    if (!blocked_z) b->z += vz;
-    if (blocked_x && !blocked_z) b->z += (tz >= b->z ? spd : -spd);
-    else if (blocked_z && !blocked_x) b->x += (tx >= b->x ? spd : -spd);
-    else if (blocked_x && blocked_z) {
-        float sx = -vz, sz = vx;
-        if (!check_collision(b->x + sx, b->y, b->z + sz, b->team, 1)) { b->x += sx; b->z += sz; }
-        else if (!check_collision(b->x - sx, b->y, b->z - sz, b->team, 1)) { b->x -= sx; b->z -= sz; }
-    }
-    if (dist_2d(b->x - b->last_x, b->z - b->last_z) < spd * 0.25f) b->stuck_timer += 1.0f;
-    else b->stuck_timer = 0.0f;
-    if (b->stuck_timer > 24.0f) {
-        b->x += ((rand() % 3) - 1) * 0.7f;
-        b->z += ((rand() % 3) - 1) * 0.7f;
-        b->stuck_timer = 0.0f;
-    }
-    b->last_x = b->x; b->last_z = b->z;
-    float fy = get_floor_y(b->x, b->y + 0.5f, b->z);
-    if (fy > -5.0f) b->y = fy;
-    b->walk += 0.22f;
-}
+    for (int b = 0; b < MAX_BOTS; b++) {
+        int is_ally = (b < 4);
+        int bt = is_ally ? ally_t : enemy_t;
+        int bc = is_ally ? *(ally_cls + b) : *(enemy_cls + (b - 4));
+        int br = 0;
 
-void draw_crosshair_hud(int cls, int sniper_zoom, int hit_timer, int burn_timer) {
-    int cx = 240, cy = 136;
-    if (burn_timer > 0) {
-        draw_rect(0, 0, 480, 5, 0x881166FF);
-        draw_rect(0, 267, 480, 5, 0x881166FF);
-        draw_rect(0, 0, 5, 272, 0x881166FF);
-        draw_rect(475, 0, 5, 272, 0x881166FF);
-    }
-    if (cls == 8 && sniper_zoom) {
-        draw_rect(0, 0, 480, 32, 0xEE080808); draw_rect(0, 240, 480, 32, 0xEE080808);
-        draw_rect(0, 32, 110, 208, 0xEE080808); draw_rect(370, 32, 110, 208, 0xEE080808);
-        draw_rect(110, cy, 260, 1, 0xAA222222); draw_rect(cx, 32, 1, 208, 0xAA222222);
-        draw_rect(cx - 2, cy - 2, 5, 5, 0xFF2222FF);
-        draw_text_gu(315, 224, "CHARGE 100%", 0xFF44EEFF, 1);
-    } else {
-        unsigned int col = (hit_timer > 0) ? 0xFF2222FF : 0xEEFFFFFF;
-        draw_rect(cx - 8, cy, 5, 2, col); draw_rect(cx + 4, cy, 5, 2, col);
-        draw_rect(cx, cy - 8, 2, 5, col); draw_rect(cx, cy + 4, 2, 5, col);
-        if (hit_timer > 0) {
-            draw_rect(cx - 5, cy - 5, 3, 3, 0xFF2222FF); draw_rect(cx + 3, cy - 5, 3, 3, 0xFF2222FF);
-            draw_rect(cx - 5, cy + 3, 3, 3, 0xFF2222FF); draw_rect(cx + 3, cy + 3, 3, 3, 0xFF2222FF);
+        /* Разведданные может охранять ТОЛЬКО бот с классом Инженер с шансом 50% */
+        if (bc == 6) {
+            if (is_ally && !ally_guard_used && (rand() % 2) == 0) {
+                br = 1; ally_guard_used = 1;
+            } else if (!is_ally && !enemy_guard_used && (rand() % 2) == 0) {
+                br = 1; enemy_guard_used = 1;
+            }
         }
+
+        float sx = (bt == 1) ? spawn_blu_x : spawn_red_x;
+        float sz = (bt == 1) ? spawn_blu_z : spawn_red_z;
+        float off = ((b % 5) - 2.0f) * 0.9f;
+        int mhp = get_class_hp(bc);
+        int mammo = get_class_clip(bc) + get_class_res(bc);
+        if (mammo < 6) mammo = 12;
+
+        AT(bots, b) = (Bot){
+            1, bt, bc, mhp, mhp, mammo, mammo,
+            0, 20 + (b * 10), 0, 0, br, 0, 0, 0, 0,
+            0, 1.0f,
+            sx, 0.0f, sz + off, (bt == 1) ? spawn_blu_yaw : spawn_red_yaw, 0.0f, 0.0f, sx, sz + off, get_bot_name(b)
+        };
     }
+
+    free(ally_cls);
+    free(enemy_cls);
 }
 
-void draw_match_hud(int team, int cls, int hp, int max_hp, int clip, int reserve, int uber, int cloak, int metal, int blue_caps, int red_caps, int pda_open, int pda_sel, int sentry_active, int sentry_hp, int burn_timer) {
-    char* sb = (char*)sceGuGetMemory(64);
-    unsigned int t_col = (team == 1) ? COL_BLU : COL_RED;
-    draw_rect(175, 4, 130, 18, 0xCC1B1917);
-    draw_box_outline(175, 4, 130, 18, COL_BORDER);
-    draw_rect(177, 6, 42, 14, COL_BLU);
-    draw_rect(261, 6, 42, 14, COL_RED);
-    sprintf(sb, "BLU %d", blue_caps); draw_text_gu(181, 10, sb, COL_WHITE, 1);
-    sprintf(sb, "RED %d", red_caps);  draw_text_gu(265, 10, sb, COL_WHITE, 1);
-    if (setup_timer > 0) {
-        sprintf(sb, "0:%02d", (setup_timer + 59) / 60);
-draw_text_centered(219, 42, 10, sb, 0xFF55EEFF, 1);
-} else draw_text_centered(219, 42, 10, "5V5", COL_CREAM, 1);
-draw_panel(8, 216, 128, 48, 0xDD221F1D);
-draw_rect(8, 216, 6, 48, t_col);
-draw_text_gu(20, 222, get_class_name(cls), COL_CREAM, 1);
-if (burn_timer > 0) draw_text_gu(82, 222, "BURN!", 0xFF2288FF, 1);
-sprintf(sb, "%d", hp);
-draw_text_gu(20, 234, sb, (hp < max_hp / 3) ? 0xFF3333FF : COL_WHITE, 2);
-draw_rect(20, 253, 108, 6, 0xFF141210);
-int hbw = (hp * 106) / max_hp; if (hbw > 106) hbw = 106; if (hbw < 0) hbw = 0;
-draw_rect(21, 254, hbw, 4, (hp < max_hp / 3) ? 0xFF3333FF : COL_GREEN);
-draw_panel(344, 216, 128, 48, 0xDD221F1D);
-draw_rect(466, 216, 6, 48, t_col);
-if (cls == 7) {
-draw_text_gu(352, 222, "UBERCHARGE", COL_CREAM, 1);
-sprintf(sb, "%d%%", uber); draw_text_gu(352, 234, sb, COL_WHITE, 2);
-draw_rect(352, 253, 108, 6, 0xFF141210);
-draw_rect(353, 254, (uber * 106) / 100, 4, 0xFF33BBFF);
-} else if (cls == 6) {
-sprintf(sb, "METAL %d", metal); draw_text_gu(352, 222, sb, 0xFF66CCFF, 1);
-sprintf(sb, "%d/%d", clip, reserve); draw_text_gu(352, 238, sb, COL_WHITE, 2);
-} else if (cls == 9) {
-draw_text_gu(352, 222, cloak ? "CLOAKED" : "DISGUISE", COL_CREAM, 1);
-sprintf(sb, "%d/%d", clip, reserve); draw_text_gu(352, 238, sb, COL_WHITE, 2);
-} else {
-draw_text_gu(352, 222, "AMMO", COL_GRAY, 1);
-if (reserve > 0) sprintf(sb, "%d/%d", clip, reserve); else sprintf(sb, "%d", clip);
-draw_text_gu(352, 238, sb, COL_WHITE, 2);
+int exit_callback(int arg1, int arg2, void* common) { sceKernelExitGame(); return 0; }
+int CallbackThread(SceSize args, void* argp) {
+    int cbid = sceKernelCreateCallback("Exit Callback", exit_callback, NULL);
+    sceKernelRegisterExitCallback(cbid);
+    sceKernelSleepThreadCB();
+    return 0;
 }
-if (cls == 6) {
-draw_panel(8, 30, 108, 28, 0xCC1E1B19);
-if (sentry_active) {
-sprintf(sb, "SENTRY HP:%d", sentry_hp);
-draw_text_gu(14, 36, sb, 0xFF55EE55, 1);
-draw_text_gu(14, 47, "DOWN: PDA", COL_GRAY, 1);
-} else {
-draw_text_gu(14, 36, "NO SENTRY", COL_GRAY, 1);
-draw_text_gu(14, 47, "DOWN: BUILD", COL_ORANGE, 1);
-}
-}
-if (cls == 6 && pda_open) {
-draw_panel(110, 56, 260, 132, 0xF0252220);
-draw_rect(110, 56, 260, 20, COL_ORANGE);
-draw_text_centered(110, 260, 62, "CONSTRUCTION PDA", COL_WHITE, 1);
-draw_panel(124, 86, 110, 74, (pda_sel == 0) ? 0xFF3E3832 : COL_PANEL2);
-draw_box_outline(124, 86, 110, 74, (pda_sel == 0) ? COL_ORANGE : COL_BORDER);
-draw_text_centered(124, 110, 96, "SENTRY GUN", COL_WHITE, 1);
-draw_text_centered(124, 110, 114, "COST: 130 METAL", (metal >= 130) ? 0xFF55EE55 : 0xFF4444FF, 1);
-draw_text_centered(124, 110, 134, "X: PLACE HERE", COL_CREAM, 1);
-draw_panel(246, 86, 110, 74, (pda_sel == 1) ? 0xFF3E3832 : COL_PANEL2);
-draw_box_outline(246, 86, 110, 74, (pda_sel == 1) ? COL_ORANGE : COL_BORDER);
-draw_text_centered(246, 110, 96, "DEMOLISH", COL_WHITE, 1);
-draw_text_centered(246, 110, 114, sentry_active ? "SENTRY ACTIVE" : "NOT BUILT", COL_GRAY, 1);
-draw_text_centered(246, 110, 134, "X: DESTROY", COL_CREAM, 1);
-draw_text_centered(110, 260, 172, "LEFT/RIGHT: SELECT   DOWN: CLOSE", COL_GRAY, 1);
-}
-}
-void draw_scoreboard(int player_team, int player_cls, int p_kills, int p_deaths, int p_score, int blue_caps, int red_caps) {
-char* hdr = (char*)sceGuGetMemory(64);
-char* line = (char*)sceGuGetMemory(64);
-draw_panel(28, 22, 424, 228, 0xF21E1C1A);
-draw_rect(34, 28, 202, 22, COL_BLU);
-draw_rect(244, 28, 202, 22, COL_RED);
-sprintf(hdr, "BLU TEAM   CAPS: %d", blue_caps); draw_text_gu(42, 35, hdr, COL_WHITE, 1);
-sprintf(hdr, "RED TEAM   CAPS: %d", red_caps);  draw_text_gu(252, 35, hdr, COL_WHITE, 1);
-draw_text_gu(40, 56, "NAME       CLS   K  D  SC", COL_GRAY, 1);
-draw_text_gu(250, 56, "NAME       CLS   K  D  SC", COL_GRAY, 1);
-int blu_row = 0, red_row = 0;
-if (player_team == 1) {
-sprintf(line, "YOU        %.3s  %2d %2d %3d", get_class_name(player_cls), p_kills, p_deaths, p_score);
-draw_rect(36, 68 + blu_row * 26, 198, 22, 0xFF3A3530);
-draw_text_gu(40, 75 + blu_row * 26, line, 0xFF66EEFF, 1);
-blu_row++;
-} else {
-sprintf(line, "YOU        %.3s  %2d %2d %3d", get_class_name(player_cls), p_kills, p_deaths, p_score);
-draw_rect(246, 68 + red_row * 26, 198, 22, 0xFF3A3530);
-draw_text_gu(250, 75 + red_row * 26, line, 0xFF66EEFF, 1);
-red_row++;
-}
-for (int i = 0; i < MAX_BOTS; i++) {
-Bot* b = bots + i;
-if (!b->active) continue;
-sprintf(line, "%-10s %.3s  %2d %2d %3d", b->name, get_class_name(b->cls), b->kills, b->deaths, b->score);
-if (b->team == 1 && blu_row < 5) {
-draw_rect(36, 68 + blu_row * 26, 198, 22, COL_PANEL2);
-draw_text_gu(40, 75 + blu_row * 26, line, (b->dead_timer > 0) ? COL_GRAY : COL_CREAM, 1);
-blu_row++;
-} else if (b->team == 2 && red_row < 5) {
-draw_rect(246, 68 + red_row * 26, 198, 22, COL_PANEL2);
-draw_text_gu(250, 75 + red_row * 26, line, (b->dead_timer > 0) ? COL_GRAY : COL_CREAM, 1);
-red_row++;
-}
-}
-draw_text_centered(28, 424, 234, "HOLD SELECT: SCOREBOARD   START: MENU", COL_GRAY, 1);
-}
-void draw_class_preview_3d(int cls, int team, float spin) {
-sceGumMatrixMode(GU_PROJECTION); sceGumPushMatrix(); sceGumLoadIdentity();
-sceGumPerspective(42.0f, 480.0f / 272.0f, 0.1f, 20.0f);
-sceGumMatrixMode(GU_VIEW); sceGumPushMatrix(); sceGumLoadIdentity();
-sceGumMatrixMode(GU_MODEL); sceGumPushMatrix(); sceGumLoadIdentity();
-ScePspFVector3 pos = { -1.05f, -0.92f, -3.2f };
-sceGumTranslate(&pos);
-sceGumRotateY(spin);
-draw_character_model(cls, team, 0, spin * 1.6f, 1);
-sceGumPopMatrix();
-sceGumMatrixMode(GU_VIEW); sceGumPopMatrix();
-sceGumMatrixMode(GU_PROJECTION); sceGumPopMatrix();
-sceGumMatrixMode(GU_MODEL);
-}
-int exit_callback(int arg1, int arg2, void *common) { sceKernelExitGame(); return 0; }
-int CallbackThread(SceSize args, void *argp) { int cbid = sceKernelCreateCallback("Exit Callback", exit_callback, NULL); sceKernelRegisterExitCallback(cbid); sceKernelSleepThreadCB(); return 0; }
-int SetupCallbacks(void) { int thid = sceKernelCreateThread("update_thread", CallbackThread, 0x11, 0xFA0, 0, 0); if (thid >= 0) sceKernelStartThread(thid, 0, 0); return thid; }
-int main(int argc, char** argv) {
-SetupCallbacks();
-void* list = memalign(16, 262144 * sizeof(unsigned int));
-char* tbuf1 = (char*)malloc(64);
-char* tbuf2 = (char*)malloc(64);
-char* tbuf3 = (char*)malloc(64);
-sceCtrlSetSamplingCycle(0);
-sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
-sceGuInit();
-sceGuStart(GU_DIRECT, list);
-sceGuDrawBuffer(GU_PSM_8888, (void*)0, BUF_WIDTH);
-sceGuDispBuffer(SCR_WIDTH, SCR_HEIGHT, (void*)(BUF_WIDTH * SCR_HEIGHT * 4), BUF_WIDTH);
-sceGuDepthBuffer((void*)(BUF_WIDTH * SCR_HEIGHT * 8), BUF_WIDTH);
-sceGuOffset(2048 - (SCR_WIDTH / 2), 2048 - (SCR_HEIGHT / 2));
-sceGuViewport(2048, 2048, SCR_WIDTH, SCR_HEIGHT);
-sceGuDepthRange(65535, 0);
-sceGuScissor(0, 0, SCR_WIDTH, SCR_HEIGHT);
-sceGuEnable(GU_SCISSOR_TEST);
-sceGuDepthFunc(GU_GEQUAL);
-sceGuEnable(GU_DEPTH_TEST);
-sceGuShadeModel(GU_SMOOTH);
-sceGuEnable(GU_CULL_FACE);
-sceGuFrontFace(GU_CW);
-sceGuEnable(GU_BLEND);
-sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
-sceGuFinish(); sceGuSync(0, 0);
-sceDisplayWaitVblankStart(); sceGuDisplay(GU_TRUE);
-int state = 0, menu_sel = 0, sub_sel = 0, pause_sel = 0;
-int team_sel = 1, class_sel = 1, map_sel = 0;
-int opt_sens = 5, opt_fov = 75, opt_bots = 1;
-int player_team = 1, player_cls = 1;
-int hp = 125, max_hp = 125, clip = 6, reserve = 32, uber = 0, uber_active = 0;
-int cloak = 0, metal = 200, fire_cd = 0, reload_timer = 0, hit_timer = 0, dead_timer = 0, burn_timer = 0;
-int blue_caps = 0, red_caps = 0, player_has_intel = 0, win_team = 0;
+
+int main(void) {
+    SceUID thid = sceKernelCreateThread("update_thread", CallbackThread, 0x11, 0xFA0, 0, 0);
+    if (thid >= 0) sceKernelStartThread(thid, 0, 0);
+
+    void* dList = memalign(16, 2097152);
+    void* fbp0 = (void*)0;
+    void* fbp1 = (void*)(BUF_WIDTH * SCR_HEIGHT * 4);
+    void* zbp  = (void*)(BUF_WIDTH * SCR_HEIGHT * 8);
+
+    sceGuInit();
+    sceGuStart(GU_DIRECT, dList);
+    sceGuDrawBuffer(GU_PSM_8888, fbp0, BUF_WIDTH);
+    sceGuDispBuffer(SCR_WIDTH, SCR_HEIGHT, fbp1, BUF_WIDTH);
+    sceGuDepthBuffer(zbp, BUF_WIDTH);
+    sceGuOffset(2048 - (SCR_WIDTH / 2), 2048 - (SCR_HEIGHT / 2));
+    sceGuViewport(2048, 2048, SCR_WIDTH, SCR_HEIGHT);
+    sceGuDepthRange(65535, 0);
+    sceGuScissor(0, 0, SCR_WIDTH, SCR_HEIGHT);
+    sceGuEnable(GU_SCISSOR_TEST);
+    sceGuDisable(GU_CLIP_PLANES);
+    sceGuEnable(GU_DEPTH_TEST);
+    sceGuDepthFunc(GU_GEQUAL);
+    sceGuFrontFace(GU_CCW);
+    sceGuDisable(GU_CULL_FACE);
+    sceGuShadeModel(GU_SMOOTH);
+    sceGuEnable(GU_BLEND);
+    sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+    sceGuFinish();
+    sceGuSync(0, 0);
+    sceDisplayWaitVblankStart();
+    sceGuDisplay(GU_TRUE);
+
+    int* class_play_sec = (int*)malloc(10 * sizeof(int));
+    for (int i = 0; i < 10; i++) AT(class_play_sec, i) = 0;
+
+    char* hud_msg = (char*)malloc(64);
+    char* buf = (char*)malloc(96);
+    *hud_msg = 0;
+
+    SceCtrlData pad;
+    sceCtrlSetSamplingCycle(0);
+    sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
+
+    int state = 0, top_sel = 0, menu_drawer = 0, menu_sel = 0, quit_confirm = 0;
+    int load_timer = 0, door_sel = 0, char_sel = 2;
+    int team = 1, player_class = 2;
+    int hp = 200, max_hp = 200, clip = 4, reserve = 20;
+int fire_cd = 0, reload_timer = 0, hit_marker = 0, msg_timer = 0, respawn_timer = 0, burn_timer = 0;
+int blu_caps = 0, red_caps = 0, player_has_intel = 0;
 int p_kills = 0, p_deaths = 0, p_score = 0;
-int pda_open = 0, pda_sel = 0, sentry_active = 0, sentry_hp = 150, sentry_cd = 0;
-int sniper_zoom = 0;
-float sentry_x = 0.0f, sentry_y = 0.0f, sentry_z = 0.0f, sentry_yaw = 0.0f;
-float px = 0.0f, py = 0.0f, pz = 0.0f, vy = 0.0f, yaw = 0.0f, pitch = 0.0f;
-float bob = 0.0f, recoil = 0.0f, anim_time = 0.0f, minigun_spin = 0.0f;
-int blu_intel_state = 0, red_intel_state = 0;
-float b_ix = 0.0f, b_iy = 1.18f, b_iz = 0.0f, r_ix = 0.0f, r_iy = 1.18f, r_iz = 0.0f;
-unsigned int old_buttons = 0;
-build_selected_map(0);
+int match_active = 0, hurt_flash = 0, spec_idx = 0;
+float minigun_spin = 0.0f, minigun_angle = 0.0f, cam_shake = 0.0f;
+int metal = 200, pda_open = 0, sentry_active = 0, sentry_cd = 0, sentry_hp = 150;
+float sentry_x = 0, sentry_y = 0, sentry_z = 0, sentry_yaw = 0;
+int uber_charge = 0, uber_timer = 0, healing_target = -1;
+int cloak_active = 0, cloak_energy = 100, backstab_ready = 0;
+int sniper_zoom = 0, crouched = 0, jump_count = 0;
+float px = -10.5f, py = 0.0f, pz = -28.0f, vy = 0.0f, yaw = -1.5708f, pitch = 0.0f;
+float walk_bob = 0.0f, recoil = 0.0f, intel_rot = 0.0f;
+int on_ground = 1, paused = 0, pause_sel = 0, frame_tick = 0;
+unsigned int prev_buttons = 0;
 while (1) {
-SceCtrlData pad;
 sceCtrlReadBufferPositive(&pad, 1);
-unsigned int pressed = pad.Buttons & ~old_buttons;
-old_buttons = pad.Buttons;
-anim_time += 0.04f;
-sceGuStart(GU_DIRECT, list);
-sceGuClearColor(0xFF1A1817);
-sceGuClearDepth(0);
-sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
+unsigned int pressed = pad.Buttons & ~prev_buttons;
+prev_buttons = pad.Buttons;
+frame_tick++;
 if (state == 0) {
-draw_rect(0, 0, 480, 272, 0xFF1C1917);
-draw_rect(260, 0, 220, 272, 0xFF24201D);
-draw_panel(22, 18, 224, 48, COL_PANEL);
-draw_rect(22, 18, 6, 48, COL_ORANGE);
-draw_text_gu(36, 26, "TEAM FORTRESS 2", COL_CREAM, 2);
-draw_text_gu(36, 48, "PSP CASUAL EDITION 5V5", COL_ORANGE, 1);
-for (int i = 0; i < 5; i++) draw_tf_button(22, 82 + i * 32, 224, 26, get_menu_item(i), (menu_sel == i), COL_PANEL);
-draw_panel(268, 18, 190, 236, COL_PANEL2);
-draw_rect(268, 18, 190, 20, COL_BOARD);
-draw_text_gu(276, 24, "CASUAL 5V5 BRIEFING", COL_WHITE, 1);
-draw_text_gu(276, 48, "MODE: CAPTURE THE FLAG", COL_CREAM, 1);
-sprintf(tbuf1, "MAP: %s", get_map_name(map_sel));
-draw_text_gu(276, 64, tbuf1, COL_ORANGE, 1);
-draw_text_gu(276, 86, "100% MEDIC IN BOTH TEAMS", 0xFF55EE55, 1);
-draw_text_gu(276, 100, "50% ENGIE INTEL DEFENSE", 0xFF66CCFF, 1);
-draw_text_gu(276, 114, "FAIR BOT DMG + TRACERS", COL_CREAM, 1);
-draw_text_gu(276, 128, "SELECT: SCOREBOARD", COL_CREAM, 1);
-draw_text_gu(276, 226, "UP/DOWN: NAV   X: SELECT", COL_GRAY, 1);
-if (pressed & PSP_CTRL_UP) menu_sel = (menu_sel + 4) % 5;
-if (pressed & PSP_CTRL_DOWN) menu_sel = (menu_sel + 1) % 5;
+if (quit_confirm) {
+if (pressed & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) menu_sel = 1 - menu_sel;
 if (pressed & PSP_CTRL_CROSS) {
-if (menu_sel == 0) { state = 1; sub_sel = 0; }
-else if (menu_sel == 1) { state = 2; sub_sel = class_sel - 1; }
-else if (menu_sel == 2) { state = 3; sub_sel = 0; }
-else if (menu_sel == 3) state = 4;
-else if (menu_sel == 4) sceKernelExitGame();
+if (menu_sel == 0) sceKernelExitGame();
+else quit_confirm = 0;
+}
+if (pressed & PSP_CTRL_CIRCLE) quit_confirm = 0;
+} else if (menu_drawer == 0) {
+if (pressed & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) top_sel = 1 - top_sel;
+if (pressed & PSP_CTRL_CROSS) {
+if (top_sel == 0) { menu_drawer = 1; menu_sel = 0; }
+else { quit_confirm = 1; menu_sel = 1; }
+}
+if (pressed & PSP_CTRL_CIRCLE) { quit_confirm = 1; menu_sel = 1; }
+} else if (menu_drawer == 1) {
+if (pressed & PSP_CTRL_CIRCLE) menu_drawer = 0;
+if (pressed & PSP_CTRL_CROSS) { menu_drawer = 2; menu_sel = current_map; }
+} else if (menu_drawer == 2) {
+if (pressed & PSP_CTRL_DOWN) menu_sel = (menu_sel + 1) % 3;
+if (pressed & PSP_CTRL_UP)   menu_sel = (menu_sel + 2) % 3;
+if (pressed & PSP_CTRL_CIRCLE) menu_drawer = 1;
+if (pressed & PSP_CTRL_CROSS) {
+current_map = menu_sel;
+build_selected_map(current_map);
+match_active = 0;
+load_timer = 150;
+state = 1;
 }
 }
-else if (state == 1) {
-draw_panel(40, 28, 400, 216, COL_PANEL);
-draw_rect(40, 28, 400, 22, COL_ORANGE);
-draw_text_gu(52, 35, "FIND A GAME - CASUAL (5V5)", COL_WHITE, 1);
-sprintf(tbuf1, "MAP: < %s >", get_map_name(map_sel));
-sprintf(tbuf2, "TEAM: < %s >", (team_sel == 1) ? "BLU (BUILDERS)" : "RED (RELIABLE)");
-sprintf(tbuf3, "CLASS: < %s >", get_class_name(class_sel));
-draw_tf_button(64, 68, 352, 30, tbuf1, (sub_sel == 0), COL_PANEL2);
-draw_tf_button(64, 106, 352, 30, tbuf2, (sub_sel == 1), (team_sel == 1) ? COL_BLU : COL_RED);
-draw_tf_button(64, 144, 352, 30, tbuf3, (sub_sel == 2), COL_PANEL2);
-draw_tf_button(64, 188, 352, 32, "START MATCH", (sub_sel == 3), COL_GREEN);
-if (pressed & PSP_CTRL_UP) sub_sel = (sub_sel + 3) % 4;
-if (pressed & PSP_CTRL_DOWN) sub_sel = (sub_sel + 1) % 4;
-if (pressed & PSP_CTRL_LEFT) {
-if (sub_sel == 0) map_sel = (map_sel + 2) % 3;
-if (sub_sel == 1) team_sel = (team_sel == 1) ? 2 : 1;
-if (sub_sel == 2) class_sel = (class_sel == 1) ? 9 : (class_sel - 1);
+} else if (state == 1) {
+if (load_timer > 0) load_timer--;
+if (load_timer == 0 || (pressed & PSP_CTRL_CROSS)) {
+state = 2;
+door_sel = 0;
 }
-if (pressed & PSP_CTRL_RIGHT) {
-if (sub_sel == 0) map_sel = (map_sel + 1) % 3;
-if (sub_sel == 1) team_sel = (team_sel == 1) ? 2 : 1;
-if (sub_sel == 2) class_sel = (class_sel % 9) + 1;
+} else if (state == 2) {
+if (pressed & PSP_CTRL_LEFT)  door_sel = (door_sel + 2) % 3;
+if (pressed & PSP_CTRL_RIGHT) door_sel = (door_sel + 1) % 3;
+if (pressed & PSP_CTRL_CIRCLE) { state = 0; menu_drawer = 0; }
+if (pressed & PSP_CTRL_CROSS) {
+team = (door_sel == 0) ? ((rand() % 2) + 1) : door_sel;
+char_sel = 1;
+state = 3;
 }
-if (pressed & PSP_CTRL_CIRCLE) state = 0;
-if ((pressed & PSP_CTRL_CROSS) && sub_sel == 3) {
-current_map = map_sel; build_selected_map(current_map);
-player_team = team_sel; player_cls = class_sel;
-max_hp = get_class_max_hp(player_cls); hp = max_hp;
-clip = get_class_clip_max(player_cls); reserve = get_class_reserve_max(player_cls);
-uber = 0; uber_active = 0; cloak = 0; metal = 200; pda_open = 0; sentry_active = 0; sniper_zoom = 0; burn_timer = 0;
-blue_caps = 0; red_caps = 0; player_has_intel = 0; setup_timer = 300;
+} else if (state == 3) {
+if (pressed & PSP_CTRL_LEFT)  { char_sel--; if (char_sel < 1) char_sel = 9; }
+if (pressed & PSP_CTRL_RIGHT) { char_sel++; if (char_sel > 9) char_sel = 1; }
+if (pressed & PSP_CTRL_CIRCLE && !match_active) state = 2;
+if (pressed & PSP_CTRL_CROSS) {
+player_class = char_sel;
+max_hp = get_class_hp(player_class); hp = max_hp;
+clip = get_class_clip(player_class); reserve = get_class_res(player_class);
+metal = 200; pda_open = 0;
+uber_charge = 0; uber_timer = 0; cloak_active = 0; cloak_energy = 100;
+sniper_zoom = 0; crouched = 0; jump_count = 0; burn_timer = 0;
+minigun_spin = 0.0f; minigun_angle = 0.0f; cam_shake = 0.0f;
+hurt_flash = 0; respawn_timer = 0; player_has_intel = 0;
+px = (team == 1) ? spawn_blu_x : spawn_red_x;
+pz = (team == 1) ? spawn_blu_z : spawn_red_z;
+yaw = (team == 1) ? spawn_blu_yaw : spawn_red_yaw;
+py = 0.0f; vy = 0.0f; pitch = 0.0f; paused = 0;
+if (!match_active) {
+sentry_active = 0; sentry_hp = 150;
+blu_caps = 0; red_caps = 0;
 p_kills = 0; p_deaths = 0; p_score = 0;
-blu_intel_state = 0; red_intel_state = 0;
-b_ix = intel_blu_x; b_iy = intel_blu_y; b_iz = intel_blu_z;
-r_ix = intel_red_x; r_iy = intel_red_y; r_iz = intel_red_z;
-px = (player_team == 1) ? spawn_blu_x : spawn_red_x;
-pz = (player_team == 1) ? spawn_blu_z : spawn_red_z;
-yaw = (player_team == 1) ? spawn_blu_yaw : spawn_red_yaw;
-py = get_floor_y(px, 2.0f, pz); if (py < -5.0f) py = 0.0f;
-vy = 0.0f; pitch = 0.0f; dead_timer = 0; reload_timer = 0;
-init_bots(player_team);
-state = 5;
+setup_timer = 1800;
+setup_match_bots(team, player_class);
+match_active = 1;
+}
+state = 4;
 }
 }
-else if (state == 2 || state == 7) {
-draw_panel(16, 14, 448, 244, COL_PANEL);
-draw_rect(16, 14, 448, 22, COL_ORANGE);
-draw_text_gu(26, 21, "SELECT A CLASS", COL_WHITE, 1);
-draw_class_preview_3d(sub_sel + 1, team_sel, anim_time);
-int sel_c = sub_sel + 1;
-draw_panel(220, 46, 232, 134, COL_PANEL2);
-draw_text_gu(230, 54, get_class_name(sel_c), COL_CREAM, 2);
-sprintf(tbuf1, "MAX HEALTH: %d", get_class_max_hp(sel_c));
-draw_text_gu(230, 78, tbuf1, 0xFF55EE55, 1);
-const char* wname = (sel_c==1)?"SCATTERGUN":((sel_c==2)?"ROCKET LAUNCHER":((sel_c==3)?"FLAMETHROWER":((sel_c==4)?"GRENADE LAUNCHER":((sel_c==5)?"MINIGUN":((sel_c==6)?"SHOTGUN + SENTRY":((sel_c==7)?"SYRINGE + UBER":((sel_c==8)?"SNIPER RIFLE":"REVOLVER + CLOAK")))))));
-draw_text_gu(230, 94, wname, COL_ORANGE, 1);
-const char* perk = (sel_c==1)?"FASTEST SPEED + DOUBLE JUMP":((sel_c==2)?"SPLASH ROCKETS":((sel_c==3)?"FLAME STREAM + AFTERBURN":((sel_c==4)?"HIGH EXPLOSIVE GRENADES":((sel_c==5)?"300 HP + RAPID MINIGUN":((sel_c==6)?"DOWN: BUILD SENTRY (130)":((sel_c==7)?"TRIANGLE: 100% UBERCHARGE":((sel_c==8)?"TRIANGLE: SNIPER SCOPE":"TRIANGLE: INVISIBILITY")))))));
-draw_text_gu(230, 114, perk, COL_GRAY, 1);
-draw_text_gu(230, 158, "LEFT/RIGHT: CLASS   X: CONFIRM", COL_WHITE, 1);
-for (int i = 0; i < 9; i++) {
-sprintf(tbuf2, "%d", i + 1);
-draw_tf_button(220 + i * 26, 192, 23, 28, tbuf2, (sub_sel == i), COL_PANEL2);
+        else if (state == 4) {
+            if (pressed & PSP_CTRL_START) { paused = !paused; pause_sel = 0; }
+            if (paused) {
+                if (pressed & PSP_CTRL_DOWN) pause_sel = (pause_sel + 1) % 3;
+                if (pressed & PSP_CTRL_UP)   pause_sel = (pause_sel + 2) % 3;
+                if (pressed & PSP_CTRL_CROSS) {
+                    if (pause_sel == 0) paused = 0;
+                    else if (pause_sel == 1) { paused = 0; state = 3; }
+                    else { paused = 0; match_active = 0; state = 0; menu_drawer = 0; }
+                }
+            } else {
+                if (frame_tick % 60 == 0) AT(class_play_sec, player_class) += 1;
+                intel_rot += 0.04f;
+                if (fire_cd > 0) fire_cd--;
+                if (hit_marker > 0) hit_marker--;
+                if (msg_timer > 0) msg_timer--;
+                if (uber_timer > 0) uber_timer--;
+                if (hurt_flash > 0) hurt_flash--;
+                if (recoil > 0.0f) { recoil -= 0.08f; if (recoil < 0.0f) recoil = 0.0f; }
+                if (cam_shake > 0.0f) { cam_shake -= 0.003f; if (cam_shake < 0.0f) cam_shake = 0.0f; }
+                if (setup_timer > 0) {
+                    setup_timer--;
+                    if (setup_timer == 0) {
+                        strcpy(hud_msg, "ROUND STARTED! GATES OPEN!");
+                        msg_timer = 90;
+                    }
+                }
+                if (burn_timer > 0 && respawn_timer == 0) {
+                    burn_timer--;
+                    if (burn_timer % 25 == 0 && uber_timer == 0) {
+                        hp -= 3;
+                        hurt_flash = 4;
+                        if (hp <= 0) {
+                            hp = 0; p_deaths++; respawn_timer = 600; spec_idx = 0; player_has_intel = 0; burn_timer = 0;
+                            strcpy(hud_msg, "BURNED TO ASHES!"); msg_timer = 100;
+                        }
+                    }
+                }
+                if (player_class == 9) {
+                    if (cloak_active) {
+                        cloak_energy--;
+                        if (cloak_energy <= 0) { cloak_energy = 0; cloak_active = 0; strcpy(hud_msg, "CLOAK DEPLETED!"); msg_timer = 60; }
+                    } else if (cloak_energy < 100 && (frame_tick % 3 == 0)) cloak_energy++;
+                }
+                if (respawn_timer > 0) {
+                    if (pressed & PSP_CTRL_RTRIGGER) {
+                        for (int k = 1; k <= 4; k++) {
+                            int idx = (spec_idx + k) % 4;
+                            if (!AT(bots, idx).dead_timer) { spec_idx = idx; break; }
+                        }
+                    }
+                    if (pressed & PSP_CTRL_LTRIGGER) {
+                        for (int k = 1; k <= 4; k++) {
+                            int idx = (spec_idx + 4 - k) % 4;
+                            if (!AT(bots, idx).dead_timer) { spec_idx = idx; break; }
+                        }
+                    }
+                    respawn_timer--;
+                    if (respawn_timer == 0) {
+                        hp = max_hp; clip = get_class_clip(player_class); reserve = get_class_res(player_class);
+                        metal = 200; pda_open = 0; cloak_active = 0; cloak_energy = 100; uber_timer = 0;
+                        sniper_zoom = 0; crouched = 0; jump_count = 0; burn_timer = 0;
+                        minigun_spin = 0.0f; minigun_angle = 0.0f; hurt_flash = 0;
+                        px = (team == 1) ? spawn_blu_x : spawn_red_x;
+                        pz = (team == 1) ? spawn_blu_z : spawn_red_z;
+                        yaw = (team == 1) ? spawn_blu_yaw : spawn_red_yaw;
+                        py = 0.0f; vy = 0.0f;
+                    }
+                } else {
+                    float ax = ((float)pad.Lx - 128.0f) / 128.0f;
+                    float ay = ((float)pad.Ly - 128.0f) / 128.0f;
+                    if (fabsf(ax) < 0.18f) ax = 0.0f;
+                    if (fabsf(ay) < 0.18f) ay = 0.0f;
+                    float look_spd = (player_class == 8 && sniper_zoom) ? 0.025f : 0.060f;
+                    yaw -= ax * look_spd;
+                    pitch -= ay * look_spd * 0.75f;
+                    if (pitch > 1.1f) pitch = 1.1f;
+                    if (pitch < -1.1f) pitch = -1.1f;
+                    if (pressed & PSP_CTRL_DOWN) crouched = !crouched;
+                    float move_f = 0.0f, move_r = 0.0f;
+                    if (pad.Buttons & PSP_CTRL_TRIANGLE) move_f += 1.0f;
+                    if (pad.Buttons & PSP_CTRL_CROSS)    move_f -= 1.0f;
+                    if (pad.Buttons & PSP_CTRL_CIRCLE)   move_r += 1.0f;
+                    if (pad.Buttons & PSP_CTRL_SQUARE)   move_r -= 1.0f;
+                    float fx = -sinf(yaw), fz = -cosf(yaw);
+                    float rx = cosf(yaw),  rz = -sinf(yaw);
+                    float spd = get_class_spd(player_class) * (player_has_intel ? 0.85f : 1.0f) * (crouched ? 0.55f : 1.0f);
+                    if (player_class == 5 && minigun_spin > 0.1f) spd *= 0.45f;
+                    float dx = (fx * move_f + rx * move_r) * spd;
+                    float dz = (fz * move_f + rz * move_r) * spd;
+                    float body_h = crouched ? 1.15f : 1.75f;
+                    if (dx != 0.0f || dz != 0.0f) walk_bob += 0.22f;
+                    if (!check_collision(px + dx, py, pz, 0.42f, body_h, team, NULL)) px += dx;
+                    if (!check_collision(px, py, pz + dz, 0.42f, body_h, team, NULL)) pz += dz;
+                    int max_jumps = (player_class == 1) ? 2 : 1;
+                    if ((pressed & PSP_CTRL_UP) && jump_count < max_jumps) {
+                        vy = (jump_count == 1) ? 0.23f : 0.21f;
+                        on_ground = 0;
+                        jump_count++;
+                    }
+                    vy -= 0.011f;
+                    py += vy;
+                    float ground_y = 0.0f;
+                    check_collision(px, py, pz, 0.42f, body_h, team, &ground_y);
+                    if (py <= ground_y) {
+                        if (!on_ground && vy < -0.34f && uber_timer == 0) {
+                            int fall_dmg = (int)((-vy - 0.34f) * 260.0f);
+                            if (fall_dmg > 5) {
+                                hp -= fall_dmg;
+                                hurt_flash = 8;
+                                if (hp <= 0) { hp = 0; p_deaths++; respawn_timer = 600; spec_idx = 0; player_has_intel = 0; burn_timer = 0; strcpy(hud_msg, "FELL TO A CLUMSY DEATH!"); msg_timer = 110; }
+                            }
+                        }
+                        py = ground_y; vy = 0.0f; on_ground = 1; jump_count = 0;
+                    }
+                    if (py < -2.2f && respawn_timer == 0) { hp = 0; p_deaths++; respawn_timer = 600; spec_idx = 0; player_has_intel = 0; burn_timer = 0; hurt_flash = 8; strcpy(hud_msg, "FELL OUT OF WORLD!"); msg_timer = 110; }
+                    if (player_class == 5) {
+                        if (pad.Buttons & PSP_CTRL_LTRIGGER) {
+                            minigun_spin += 0.055f;
+                            if (minigun_spin > 1.0f) minigun_spin = 1.0f;
+                        } else {
+                            minigun_spin -= 0.04f;
+                            if (minigun_spin < 0.0f) minigun_spin = 0.0f;
+                        }
+                        minigun_angle += minigun_spin * 0.55f;
+                    } else if (pressed & PSP_CTRL_LTRIGGER) {
+                        if (player_class == 6) {
+                            pda_open = !pda_open;
+                            strcpy(hud_msg, pda_open ? "BLUEPRINT READY (R TO BUILD)" : "SHOTGUN EQUIPPED");
+                            msg_timer = 70;
+                        } else if (player_class == 7) {
+                            if (uber_charge >= 100 && uber_timer == 0) {
+                                uber_charge = 0; uber_timer = 540;
+                                strcpy(hud_msg, "UBERCHARGE ACTIVATED (9 SEC)!"); msg_timer = 110;
+                            }
+                        } else if (player_class == 8) {
+                            sniper_zoom = !sniper_zoom;
+                        } else if (player_class == 9) {
+                            if (!cloak_active && cloak_energy > 15) {
+                                cloak_active = 1; strcpy(hud_msg, "CLOAK ENGAGED"); msg_timer = 60;
+                            } else if (cloak_active) {
+                                cloak_active = 0; strcpy(hud_msg, "UNCLOAKED"); msg_timer = 60;
+                            }
+                        }
+                    }
+                    if ((pressed & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) && reload_timer == 0 && reserve > 0 && clip < get_class_clip(player_class)) reload_timer = 45;
+                    if (reload_timer > 0) {
+                        reload_timer--;
+                        if (reload_timer == 0) {
+                            int need = get_class_clip(player_class) - clip;
+                            int take = (reserve < need) ? reserve : need;
+                            clip += take; reserve -= take;
+                        }
+                    }
+                    healing_target = -1;
+                    backstab_ready = 0;
+                    if (player_class == 9) {
+                        for (int b = 4; b < MAX_BOTS; b++) if (!AT(bots, b).dead_timer) {
+                            float edx = AT(bots, b).x - px, edz = AT(bots, b).z - pz;
+                            float edist = dist_2d(edx, edz);
+                            if (edist < 2.3f && has_line_of_sight(px, py + 1.35f, pz, AT(bots, b).x, AT(bots, b).y + 1.1f, AT(bots, b).z)) {
+                                float efx = sinf(AT(bots, b).yaw), efz = cosf(AT(bots, b).yaw);
+                                if ((edx / (edist + 0.001f)) * efx + (edz / (edist + 0.001f)) * efz > 0.30f) backstab_ready = 1;
+                            }
+                        }
+                    }
+if (player_class == 7 && (pad.Buttons & PSP_CTRL_RTRIGGER)) {
+float best_d = 8.5f;
+for (int b = 0; b < 4; b++) if (!AT(bots, b).dead_timer) {
+float ad = dist_2d(AT(bots, b).x - px, AT(bots, b).z - pz);
+if (ad < best_d && has_line_of_sight(px, py + 1.35f, pz, AT(bots, b).x, AT(bots, b).y + 1.1f, AT(bots, b).z)) {
+best_d = ad; healing_target = b;
 }
-if (pressed & PSP_CTRL_LEFT) sub_sel = (sub_sel + 8) % 9;
-if (pressed & PSP_CTRL_RIGHT) sub_sel = (sub_sel + 1) % 9;
-if (pressed & PSP_CTRL_CIRCLE) state = (state == 7) ? 6 : 0;
-if (pressed & PSP_CTRL_CROSS) {
-class_sel = sub_sel + 1;
-if (state == 7) {
-player_cls = class_sel; max_hp = get_class_max_hp(player_cls); hp = max_hp;
-clip = get_class_clip_max(player_cls); reserve = get_class_reserve_max(player_cls);
-sniper_zoom = 0; pda_open = 0; cloak = 0; uber_active = 0; reload_timer = 0; burn_timer = 0;
-state = 5;
-} else state = 0;
+}
+if (healing_target >= 0) {
+Bot* ally = bots + healing_target;
+if (ally->hp < ally->max_hp && (frame_tick % 6 == 0)) ally->hp += 2;
+if (ally->burn_timer > 0) ally->burn_timer = 0;
+if (uber_timer == 0 && uber_charge < 100 && (frame_tick % 5 == 0)) uber_charge++;
 }
 }
-else if (state == 3) {
-draw_panel(60, 36, 360, 200, COL_PANEL);
-draw_rect(60, 36, 360, 22, COL_ORANGE);
-draw_text_gu(72, 43, "OPTIONS", COL_WHITE, 1);
-sprintf(tbuf1, "LOOK SENSITIVITY: < %d >", opt_sens);
-sprintf(tbuf2, "FIELD OF VIEW: < %d >", opt_fov);
-sprintf(tbuf3, "5V5 BOTS: < %s >", opt_bots ? "ENABLED" : "DISABLED");
-draw_tf_button(84, 76, 312, 30, tbuf1, (sub_sel == 0), COL_PANEL2);
-draw_tf_button(84, 114, 312, 30, tbuf2, (sub_sel == 1), COL_PANEL2);
-draw_tf_button(84, 152, 312, 30, tbuf3, (sub_sel == 2), COL_PANEL2);
-draw_tf_button(84, 192, 312, 28, "BACK", (sub_sel == 3), COL_GREEN);
-if (pressed & PSP_CTRL_UP) sub_sel = (sub_sel + 3) % 4;
-if (pressed & PSP_CTRL_DOWN) sub_sel = (sub_sel + 1) % 4;
-if (pressed & PSP_CTRL_LEFT) {
-if (sub_sel == 0 && opt_sens > 1) opt_sens--;
-if (sub_sel == 1 && opt_fov > 60) opt_fov -= 5;
-if (sub_sel == 2) opt_bots = !opt_bots;
-}
-if (pressed & PSP_CTRL_RIGHT) {
-if (sub_sel == 0 && opt_sens < 10) opt_sens++;
-if (sub_sel == 1 && opt_fov < 95) opt_fov += 5;
-if (sub_sel == 2) opt_bots = !opt_bots;
-}
-if ((pressed & PSP_CTRL_CIRCLE) || ((pressed & PSP_CTRL_CROSS) && sub_sel == 3)) state = 0;
-}
-else if (state == 4) {
-draw_panel(60, 44, 360, 184, COL_PANEL);
-draw_rect(60, 44, 360, 22, COL_ORANGE);
-draw_text_gu(72, 51, "CREDITS", COL_WHITE, 1);
-draw_text_centered(60, 360, 92, "TEAM FORTRESS 2 PSP EDITION", COL_CREAM, 1);
-draw_text_centered(60, 360, 114, "CUSTOM 3D ENGINE FOR PLAYSTATION PORTABLE", COL_GRAY, 1);
-draw_text_centered(60, 360, 136, "MAPS: TURBINE, 2FORT, DOUBLECROSS (5V5)", COL_ORANGE, 1);
-draw_tf_button(140, 180, 200, 28, "BACK TO MENU", 1, COL_GREEN);
-if ((pressed & PSP_CTRL_CIRCLE) || (pressed & PSP_CTRL_CROSS)) state = 0;
-}
-else if (state == 8) {
-draw_panel(80, 56, 320, 160, COL_PANEL);
-draw_rect(80, 56, 320, 24, (win_team == 1) ? COL_BLU : COL_RED);
-draw_text_centered(80, 320, 64, (win_team == 1) ? "BLU TEAM VICTORY!" : "RED TEAM VICTORY!", COL_WHITE, 1);
-sprintf(tbuf1, "FINAL SCORE   BLU %d - %d RED", blue_caps, red_caps);
-draw_text_centered(80, 320, 102, tbuf1, COL_CREAM, 1);
-sprintf(tbuf2, "YOUR STATS: %d KILLS / %d DEATHS", p_kills, p_deaths);
-draw_text_centered(80, 320, 122, tbuf2, 0xFF66EEFF, 1);
-draw_tf_button(130, 162, 220, 30, "RETURN TO MAIN MENU", 1, COL_ORANGE);
-if ((pressed & PSP_CTRL_CROSS) || (pressed & PSP_CTRL_START)) state = 0;
-}
-else if (state == 5 || state == 6 || state == 7) {
-if (state == 5) {
-if (setup_timer > 0) setup_timer--;
-if (fire_cd > 0) fire_cd--;
-if (hit_timer > 0) hit_timer--;
-if (sentry_cd > 0) sentry_cd--;
-if (recoil > 0.0f) { recoil -= 0.12f; if (recoil < 0.0f) recoil = 0.0f; }
-if (reload_timer > 0) {
-reload_timer--;
-if (reload_timer == 0) {
-int cmax = get_class_clip_max(player_cls);
-int need = cmax - clip;
-if (reserve > 0) {
-if (need > reserve) need = reserve;
-clip += need; reserve -= need;
+int trigger = (player_class == 3 || player_class == 5) ? (pad.Buttons & PSP_CTRL_RTRIGGER) : (pressed & PSP_CTRL_RTRIGGER);
+if (player_class != 7 && trigger && fire_cd == 0 && reload_timer == 0) {
+if (player_class == 5 && minigun_spin < 0.85f) {
+/* раскрутка стволов */
+} else if (player_class == 6 && pda_open) {
+if (metal >= 150) {
+float sx = px + fx * 1.8f, sz = pz + fz * 1.8f;
+if (!check_collision(sx, py, sz, 0.45f, 1.0f, team, NULL)) {
+metal -= 150; sentry_active = 1; sentry_hp = 150;
+sentry_x = sx; sentry_y = py; sentry_z = sz; sentry_yaw = yaw + 3.14159f;
+pda_open = 0; fire_cd = 25;
+strcpy(hud_msg, "SENTRY GUN BUILT!"); msg_timer = 80;
+} else { strcpy(hud_msg, "CANNOT BUILD HERE!"); msg_timer = 60; }
+} else { strcpy(hud_msg, "NEED 150 METAL!"); msg_timer = 60; }
+} else if (clip > 0 || player_class == 9) {
+if (player_class != 9) clip--;
+if (cloak_active) { cloak_active = 0; strcpy(hud_msg, "UNCLOAKED ON ATTACK"); msg_timer = 50; }
+recoil = 1.0f;
+if (player_class == 5) cam_shake = 0.016f;
+int dmg, cd; float max_r;
+get_fair_weapon_stats(player_class, &dmg, &cd, &max_r);
+fire_cd = cd;
+float eye_h = crouched ? 0.95f : 1.42f;
+if (player_class == 2 || player_class == 4) {
+float rspd = (player_class == 2) ? 0.48f : 0.42f;
+spawn_rocket(px + fx * 0.6f, py + eye_h, pz + fz * 0.6f, fx * rspd, sinf(pitch) * rspd, fz * rspd, team, (player_class == 4) ? 1 : 0);
 } else {
-clip = cmax;
+if (player_class == 3) {
+/* Огонь огнемёта Пиро /
+for (int fl = 0; fl < 2; fl++) {
+float spx = ((rand() % 14) - 7) * 0.11f;
+float spy = ((rand() % 10) - 5) * 0.09f;
+spawn_tracer(px + fx * 0.55f + rx * 0.14f, py + eye_h - 0.12f, pz + fz * 0.55f + rz * 0.14f,
+px + fx * 7.2f + spx, py + eye_h + sinf(pitch) * 4.0f + spy, pz + fz * 7.2f + spx,
+(fl == 0) ? 0xEE2288FF : 0xEE44CCFF, 5);
 }
+} else if (player_class != 9) {
+/ Видимая пуля-трассер при выстреле */
+unsigned int bcol = (team == 1) ? 0xEEFFDD66 : 0xEE6688FF;
+spawn_tracer(px + fx * 0.55f + rx * 0.14f, py + eye_h - 0.10f, pz + fz * 0.55f + rz * 0.14f,
+px + fx * max_r, py + eye_h + sinf(pitch) * max_r, pz + fz * max_r, bcol, 3);
 }
-}
-/* Горение от огнемёта Пиро */
-if (burn_timer > 0 && dead_timer == 0) {
-burn_timer--;
-if (burn_timer % 25 == 0 && !uber_active) {
-hp -= 3;
-if (hp <= 0) {
-hp = 0; dead_timer = 150; p_deaths++; burn_timer = 0;
-if (player_has_intel) {
-player_has_intel = 0;
-if (player_team == 1) red_intel_state = 0; else blu_intel_state = 0;
-}
-}
-}
-}
-if (uber_active) {
-uber--;
-if (uber <= 0) { uber = 0; uber_active = 0; }
-} else if (player_cls == 7 && uber < 100 && ((int)(anim_time * 25) % 8 == 0)) {
-uber++;
-}
-if (dead_timer > 0) {
-dead_timer--;
-if (dead_timer == 0) {
-hp = max_hp; clip = get_class_clip_max(player_cls); reserve = get_class_reserve_max(player_cls);
-px = (player_team == 1) ? spawn_blu_x : spawn_red_x;
-pz = (player_team == 1) ? spawn_blu_z : spawn_red_z;
-yaw = (player_team == 1) ? spawn_blu_yaw : spawn_red_yaw;
-py = get_floor_y(px, 2.0f, pz); if (py < -5.0f) py = 0.0f;
-vy = 0.0f; cloak = 0; pda_open = 0; sniper_zoom = 0; reload_timer = 0; burn_timer = 0;
-}
-} else {
-float turn_spd = (0.025f + opt_sens * 0.006f) * (sniper_zoom ? 0.42f : 1.0f);
-if (pad.Buttons & PSP_CTRL_SQUARE) yaw -= turn_spd;
-if (pad.Buttons & PSP_CTRL_CIRCLE) yaw += turn_spd;
-if (pressed & PSP_CTRL_UP) { pitch += 0.14f; if (pitch > 0.75f) pitch = 0.75f; }
-if (pressed & PSP_CTRL_DOWN) {
-if (player_cls == 6) pda_open = !pda_open;
-else { pitch -= 0.14f; if (pitch < -0.75f) pitch = -0.75f; }
-}
-if (pda_open) {
-if (pressed & PSP_CTRL_LEFT) pda_sel = 0;
-if (pressed & PSP_CTRL_RIGHT) pda_sel = 1;
-}
-if (pressed & PSP_CTRL_TRIANGLE) {
-if (player_cls == 7 && uber >= 100) uber_active = 1;
-else if (player_cls == 8) sniper_zoom = !sniper_zoom;
-else if (player_cls == 9) cloak = !cloak;
-else if (reload_timer == 0 && clip < get_class_clip_max(player_cls) && (reserve > 0 || get_class_reserve_max(player_cls) == 0)) {
-reload_timer = 45;
-}
-}
-float ax = ((float)pad.Lx - 128.0f) / 128.0f;
-float ay = ((float)pad.Ly - 128.0f) / 128.0f;
-if (fabsf(ax) < 0.22f) ax = 0.0f;
-if (fabsf(ay) < 0.22f) ay = 0.0f;
-float spd = (player_cls == 1) ? 0.145f : ((player_cls == 5) ? 0.088f : ((player_cls == 7) ? 0.125f : 0.115f));
-if (sniper_zoom) spd *= 0.55f;
-float fx = sinf(yaw), fz = -cosf(yaw);
-float rx = cosf(yaw), rz = sinf(yaw);
-float mvx = (fx * (-ay) + rx * ax) * spd;
-float mvz = (fz * (-ay) + rz * ax) * spd;
-if (!check_collision(px + mvx, py, pz, player_team, 0)) px += mvx;
-if (!check_collision(px, py, pz + mvz, player_team, 0)) pz += mvz;
-if (fabsf(mvx) > 0.001f || fabsf(mvz) > 0.001f) bob += 0.24f;
-float flr = get_floor_y(px, py, pz);
-if ((pressed & PSP_CTRL_CROSS) && !pda_open && py <= flr + 0.05f) vy = 0.165f;
-vy -= 0.011f; py += vy;
-if (py <= flr) { py = flr; vy = 0.0f; }
-if (py < -3.0f) { hp = 0; dead_timer = 90; p_deaths++; }
-for (int l = 0; l < 2; l++) {
-Locker* lk = lockers + l;
-if (lk->cd > 0) lk->cd--;
-if (lk->team == player_team && dist_2d(px - lk->x, pz - lk->z) < 2.2f && lk->cd == 0) {
-hp = max_hp; clip = get_class_clip_max(player_cls); reserve = get_class_reserve_max(player_cls);
-metal = 200; burn_timer = 0; lk->cd = 60;
-}
-}
-for (int p = 0; p < 6; p++) {
-PickupBox* hb = health_boxes + p;
-if (hb->timer > 0) hb->timer--;
-else if (dist_2d(px - hb->x, pz - hb->z) < 1.3f && (hp < max_hp || burn_timer > 0)) {
-hp += max_hp / 2; if (hp > max_hp) hp = max_hp;
-burn_timer = 0; hb->timer = 300;
-}
-PickupBox* ab = ammo_boxes + p;
-if (ab->timer > 0) ab->timer--;
-else if (dist_2d(px - ab->x, pz - ab->z) < 1.3f) {
-clip = get_class_clip_max(player_cls); reserve = get_class_reserve_max(player_cls);
-metal += 100; if (metal > 200) metal = 200;
-ab->timer = 300;
-}
-}
-if (player_cls == 6 && pda_open && (pressed & PSP_CTRL_CROSS)) {
-if (pda_sel == 0 && !sentry_active && metal >= 130) {
-float bx = px + fx * 1.6f, bz = pz + fz * 1.6f;
-if (!check_collision(bx, py, bz, player_team, 0)) {
-sentry_x = bx; sentry_z = bz;
-sentry_y = get_floor_y(bx, py + 0.5f, bz); if (sentry_y < -5.0f) sentry_y = py;
-sentry_yaw = -yaw + 3.14159f; sentry_active = 1; sentry_hp = 150; metal -= 130; pda_open = 0;
-}
-} else if (pda_sel == 1 && sentry_active) {
-sentry_active = 0; pda_open = 0;
-}
-}
-if (player_cls == 5 && (pad.Buttons & PSP_CTRL_RTRIGGER)) minigun_spin += 0.45f;
-else minigun_spin += 0.04f;
-int auto_fire = (player_cls == 3 || player_cls == 5 || player_cls == 7);
-int want_fire = auto_fire ? (pad.Buttons & PSP_CTRL_RTRIGGER) : (pressed & PSP_CTRL_RTRIGGER);
-if (want_fire && !pda_open && fire_cd == 0 && reload_timer == 0) {
-if (clip > 0) {
-int dmg, cd; float range;
-get_class_weapon_stats(player_cls, &dmg, &cd, &range);
-if (player_cls == 8 && sniper_zoom) dmg = 150;
-fire_cd = cd; recoil = 1.0f; clip--; cloak = 0;
-if (player_cls == 2 || player_cls == 4) {
-float rspd = (player_cls == 2) ? 0.52f : 0.44f;
-spawn_rocket(px + fx * 0.7f, py + 1.25f, pz + fz * 0.7f, fx * rspd, sinf(pitch) * rspd, fz * rspd, player_team);
-} else {
-if (player_cls == 3) {
-/* Видимый поток пламени огнемёта Пиро /
-spawn_tracer(px + fx * 0.55f + rx * 0.14f, py + 1.18f, pz + fz * 0.55f + rz * 0.14f,
-px + fx * 6.5f + ((rand() % 10) - 5) * 0.12f, py + 1.1f + sinf(pitch) * 3.0f, pz + fz * 6.5f + ((rand() % 10) - 5) * 0.12f,
-0xEE2288FF, 5);
-} else {
-spawn_tracer(px + fx * 0.5f + rx * 0.14f, py + 1.22f, pz + fz * 0.5f + rz * 0.14f,
-px + fx * range, py + 1.25f + sinf(pitch) * range, pz + fz * range,
-(player_team == 1) ? 0xDDFFCC66 : 0xDD6688FF, 3);
-}
-int best_b = -1; float best_d = range;
-for (int i = 0; i < MAX_BOTS; i++) {
-Bot b = bots + i;
-if (!b->active || b->dead_timer > 0 || b->team == player_team) continue;
-float dx = b->x - px, dz = b->z - pz;
-float dist = dist_2d(dx, dz);
-if (dist < best_d && dist > 0.1f) {
-float dot = (dx / dist) * fx + (dz / dist) * fz;
-float cone = (player_cls == 3) ? 0.88f : 0.965f;
-if (dot > cone && !line_blocked_by_wall(px, pz, b->x, b->z)) { best_d = dist; best_b = i; }
-}
-}
-if (best_b >= 0) {
-Bot* tb = bots + best_b;
-tb->hp -= dmg; hit_timer = 8;
-if (player_cls == 3) tb->burn_timer = 150;
-if (tb->hp <= 0) {
-tb->hp = 0; tb->dead_timer = 150; tb->deaths++; tb->burn_timer = 0;
+if (player_class == 9) max_r = 2.3f;
+for (int b = 4; b < MAX_BOTS; b++) if (!AT(bots, b).dead_timer) {
+float bdx = AT(bots, b).x - px, bdz = AT(bots, b).z - pz;
+float dist = dist_2d(bdx, bdz);
+if (dist < max_r && dist > 0.1f && has_line_of_sight(px, py + eye_h, pz, AT(bots, b).x, AT(bots, b).y + 1.1f, AT(bots, b).z)) {
+float dot = (bdx / dist) * fx + (bdz / dist) * fz;
+float cone = (player_class == 9) ? 0.68f : ((player_class == 3) ? 0.86f : ((player_class == 8 && sniper_zoom) ? 0.98f : 0.94f));
+if (dot > cone) {
+int hit_dmg = (player_class == 9) ? (backstab_ready ? 999 : dmg) : ((player_class == 8 && sniper_zoom) ? 150 : dmg);
+AT(bots, b).hp -= hit_dmg; hit_marker = 12;
+if (player_class == 3) AT(bots, b).burn_timer = 150;
+if (AT(bots, b).hp <= 0) {
+AT(bots, b).dead_timer = 600; AT(bots, b).has_intel = 0; AT(bots, b).deaths++; AT(bots, b).burn_timer = 0;
 p_kills++; p_score += 2;
-if (tb->has_intel) {
-tb->has_intel = 0;
-if (tb->team == 1) red_intel_state = 0; else blu_intel_state = 0;
+if (backstab_ready) { strcpy(hud_msg, "BACKSTAB! INSTANT KILL!"); msg_timer = 80; }
+}
+if (player_class != 3) break;
 }
 }
 }
 }
-if (clip == 0 && (reserve > 0 || get_class_reserve_max(player_cls) == 0)) reload_timer = 45;
-} else if (reload_timer == 0) {
-reload_timer = 45;
+if (clip == 0 && reserve > 0 && player_class != 9) reload_timer = 45;
 }
 }
-if (player_team == 1) {
-if (red_intel_state == 0 && dist_2d(px - r_ix, pz - r_iz) < 1.5f) { red_intel_state = 1; player_has_intel = 1; }
-if (player_has_intel && dist_2d(px - intel_blu_x, pz - intel_blu_z) < 2.2f) {
-blue_caps++; p_score += 10; player_has_intel = 0; red_intel_state = 0;
-r_ix = intel_red_x; r_iy = intel_red_y; r_iz = intel_red_z;
-if (blue_caps >= 3) { win_team = 1; state = 8; }
+for (int i = 0; i < 6; i++) {
+if (AT(ammo_boxes, i).timer > 0) AT(ammo_boxes, i).timer--;
+else if (fabsf(px - AT(ammo_boxes, i).x) < 1.2f && fabsf(pz - AT(ammo_boxes, i).z) < 1.2f && fabsf(py - AT(ammo_boxes, i).y) < 1.5f) {
+if (reserve < get_class_res(player_class) || clip < get_class_clip(player_class) || (player_class == 6 && metal < 200)) {
+clip = get_class_clip(player_class); reserve = get_class_res(player_class);
+if (player_class == 6) { metal += 100; if (metal > 200) metal = 200; }
+AT(ammo_boxes, i).timer = 300;
+}
+}
+if (AT(health_boxes, i).timer > 0) AT(health_boxes, i).timer--;
+else if (fabsf(px - AT(health_boxes, i).x) < 1.2f && fabsf(pz - AT(health_boxes, i).z) < 1.2f && fabsf(py - AT(health_boxes, i).y) < 1.5f && (hp < max_hp || burn_timer > 0)) {
+hp += max_hp / 2; if (hp > max_hp) hp = max_hp;
+burn_timer = 0;
+AT(health_boxes, i).timer = 300;
+}
+}
+for (int i = 0; i < 2; i++) {
+if (AT(lockers, i).team == team && fabsf(px - AT(lockers, i).x) < 1.8f && fabsf(pz - AT(lockers, i).z) < 1.8f) {
+hp = max_hp; clip = get_class_clip(player_class); reserve = get_class_res(player_class); metal = 200; burn_timer = 0;
+}
+}
+float e_ix = (team == 1) ? intel_red_x : intel_blu_x;
+float e_iz = (team == 1) ? intel_red_z : intel_blu_z;
+float h_ix = (team == 1) ? intel_blu_x : intel_red_x;
+float h_iz = (team == 1) ? intel_blu_z : intel_red_z;
+int team_has_intel = player_has_intel;
+for (int b = 0; b < MAX_BOTS; b++) if (AT(bots, b).team == team && AT(bots, b).has_intel) team_has_intel = 1;
+if (!team_has_intel && fabsf(px - e_ix) < 2.7f && fabsf(pz - e_iz) < 2.0f && py < 2.0f) {
+player_has_intel = 1; strcpy(hud_msg, "YOU TOOK THE ENEMY INTEL!"); msg_timer = 90;
+}
+if (player_has_intel && fabsf(px - h_ix) < 2.7f && fabsf(pz - h_iz) < 2.0f && py < 2.0f) {
+player_has_intel = 0; p_score += 10;
+if (team == 1) blu_caps++; else red_caps++;
+strcpy(hud_msg, "INTELLIGENCE CAPTURED!"); msg_timer = 110;
+}
+}
+if (sentry_active) {
+if (sentry_cd > 0) sentry_cd--;
+for (int b = 4; b < MAX_BOTS; b++) if (!AT(bots, b).dead_timer) {
+float sdx = AT(bots, b).x - sentry_x, sdz = AT(bots, b).z - sentry_z;
+if (dist_2d(sdx, sdz) < 22.0f && fabsf(AT(bots, b).y - sentry_y) < 3.5f &&
+has_line_of_sight(sentry_x, sentry_y + 0.85f, sentry_z, AT(bots, b).x, AT(bots, b).y + 1.1f, AT(bots, b).z)) {
+sentry_yaw = atan2f(sdx, sdz);
+if (sentry_cd == 0) {
+sentry_cd = 10; AT(bots, b).hp -= 14;
+spawn_tracer(sentry_x, sentry_y + 0.72f, sentry_z, AT(bots, b).x, AT(bots, b).y + 1.05f, AT(bots, b).z, 0xFF44EEFF, 3);
+if (AT(bots, b).hp <= 0) { AT(bots, b).dead_timer = 600; AT(bots, b).has_intel = 0; AT(bots, b).deaths++; AT(bots, b).burn_timer = 0; p_kills++; p_score += 2; }
+}
+break;
+}
+}
+}
+for (int b = 0; b < MAX_BOTS; b++) {
+Bot* bot = bots + b;
+if (bot->burn_timer > 0 && bot->dead_timer == 0) {
+bot->burn_timer--;
+if (bot->burn_timer % 25 == 0) {
+bot->hp -= 3;
+if (bot->hp <= 0) {
+bot->dead_timer = 600; bot->has_intel = 0; bot->deaths++; bot->burn_timer = 0;
+continue;
+}
+}
+}
+if (bot->dead_timer > 0) {
+bot->dead_timer--;
+if (bot->dead_timer == 0) {
+bot->hp = bot->max_hp; bot->ammo = bot->max_ammo; bot->wp = 0; bot->stuck_timer = 0.0f; bot->burn_timer = 0;
+bot->x = (bot->team == 1) ? spawn_blu_x : spawn_red_x;
+bot->z = (bot->team == 1) ? spawn_blu_z : spawn_red_z;
+bot->y = 0.0f;
+}
+continue;
+}
+if (bot->fire_cd > 0) bot->fire_cd--;
+if (bot->dodge_timer > 0) bot->dodge_timer--;
+/* Лечение союзников ботом-Медиком /
+if (bot->cls == 7 && (frame_tick % 10 == 0)) {
+if (bot->team == team && respawn_timer == 0 && (hp < max_hp || burn_timer > 0) && dist_2d(bot->x - px, bot->z - pz) < 7.5f &&
+has_line_of_sight(bot->x, bot->y + 1.2f, bot->z, px, py + 1.2f, pz)) {
+hp += 3; if (hp > max_hp) hp = max_hp;
+burn_timer = 0;
+spawn_tracer(bot->x, bot->y + 1.15f, bot->z, px, py + 1.15f, pz, (bot->team == 1) ? 0xFFFFAA44 : 0xFF4444FF, 4);
+}
+for (int a = 0; a < MAX_BOTS; a++) {
+Bot ally = bots + a;
+if (a != b && ally->active && ally->dead_timer == 0 && ally->team == bot->team && (ally->hp < ally->max_hp || ally->burn_timer > 0) &&
+dist_2d(bot->x - ally->x, bot->z - ally->z) < 7.5f && has_line_of_sight(bot->x, bot->y + 1.2f, bot->z, ally->x, ally->y + 1.2f, ally->z)) {
+ally->hp += 3; if (ally->hp > ally->max_hp) ally->hp = ally->max_hp;
+ally->burn_timer = 0;
+spawn_tracer(bot->x, bot->y + 1.15f, bot->z, ally->x, ally->y + 1.15f, ally->z, (bot->team == 1) ? 0xFFFFAA44 : 0xFF4444FF, 4);
+break;
+}
+}
+}
+/* Сбор припасов игроком-ботом при прохождении мимо */
+for (int p = 0; p < 6; p++) {
+if (AT(health_boxes, p).timer == 0 && (bot->hp < bot->max_hp || bot->burn_timer > 0) &&
+dist_2d(bot->x - AT(health_boxes, p).x, bot->z - AT(health_boxes, p).z) < 1.3f && fabsf(bot->y - AT(health_boxes, p).y) < 1.5f) {
+bot->hp += bot->max_hp / 2; if (bot->hp > bot->max_hp) bot->hp = bot->max_hp;
+bot->burn_timer = 0;
+AT(health_boxes, p).timer = 300;
+}
+if (AT(ammo_boxes, p).timer == 0 && bot->ammo < bot->max_ammo &&
+dist_2d(bot->x - AT(ammo_boxes, p).x, bot->z - AT(ammo_boxes, p).z) < 1.3f && fabsf(bot->y - AT(ammo_boxes, p).y) < 1.5f) {
+bot->ammo = bot->max_ammo;
+AT(ammo_boxes, p).timer = 300;
+}
+}
+for (int lk = 0; lk < 2; lk++) {
+if (AT(lockers, lk).team == bot->team && dist_2d(bot->x - AT(lockers, lk).x, bot->z - AT(lockers, lk).z) < 2.0f) {
+bot->hp = bot->max_hp; bot->ammo = bot->max_ammo; bot->burn_timer = 0;
+}
+}
+/* Поиск видимого врага или вражеской турели /
+int target_kind = 0; / 1=игрок, 2=вражеский бот, 3=турель */
+int target_idx = -1;
+float etx = 0.0f, ety = 0.0f, etz = 0.0f;
+float best_ed = 34.0f;
+if (bot->team != team && respawn_timer == 0 && !cloak_active) {
+float dp = dist_2d(px - bot->x, pz - bot->z);
+if (dp < best_ed && fabsf(py - bot->y) < 4.5f && has_line_of_sight(bot->x, bot->y + 1.3f, bot->z, px, py + 1.3f, pz)) {
+best_ed = dp; target_kind = 1; etx = px; ety = py; etz = pz;
+}
+}
+for (int e = 0; e < MAX_BOTS; e++) {
+Bot* eb = bots + e;
+if (!eb->active || eb->dead_timer > 0 || eb->team == bot->team) continue;
+float de = dist_2d(eb->x - bot->x, eb->z - bot->z);
+if (de < best_ed && fabsf(eb->y - bot->y) < 4.5f && has_line_of_sight(bot->x, bot->y + 1.3f, bot->z, eb->x, eb->y + 1.3f, eb->z)) {
+best_ed = de; target_kind = 2; target_idx = e; etx = eb->x; ety = eb->y; etz = eb->z;
+}
+}
+/* Если соперник видит вражескую турель — для него главная цель уничтожить её! */
+if (bot->team != team && sentry_active && sentry_hp > 0) {
+float ds = dist_2d(sentry_x - bot->x, sentry_z - bot->z);
+if (ds < 32.0f && fabsf(sentry_y - bot->y) < 4.5f && has_line_of_sight(bot->x, bot->y + 1.3f, bot->z, sentry_x, sentry_y + 0.8f, sentry_z)) {
+best_ed = ds; target_kind = 3; etx = sentry_x; ety = sentry_y; etz = sentry_z;
+}
+}
+float gx = (bot->team == 1) ? gate_blu_x : gate_red_x;
+float gz = (bot->team == 1) ? gate_blu_z : gate_red_z;
+float e_ix = (bot->team == 1) ? intel_red_x : intel_blu_x;
+float e_iz = (bot->team == 1) ? intel_red_z : intel_blu_z;
+float h_ix = (bot->team == 1) ? intel_blu_x : intel_red_x;
+float h_iz = (bot->team == 1) ? intel_blu_z : intel_red_z;
+float esign = (bot->team == 1) ? 1.0f : -1.0f;
+float hsign = (bot->team == 1) ? -1.0f : 1.0f;
+float tx = 0.0f, tz = 0.0f;
+int low_hp = (bot->hp < (bot->max_hp * 45) / 100);
+int low_ammo = (bot->ammo <= 0);
+if (bot->wp == 0) {
+tx = gx + ((bot->team == 1) ? 2.5f : -2.5f); tz = gz;
+if (dist_2d(bot->x - tx, bot->z - tz) < 1.3f) bot->wp = 1;
+} else if ((low_hp || low_ammo) && !bot->has_intel) {
+/* ИИ идёт за припасами при низком ХП или отсутствии патронов /
+int best_p = -1;
+float best_pd = 999.0f;
+for (int p = 0; p < 6; p++) {
+if (low_hp && AT(health_boxes, p).timer == 0) {
+float d = dist_2d(bot->x - AT(health_boxes, p).x, bot->z - AT(health_boxes, p).z);
+if (d < best_pd && fabsf(bot->y - AT(health_boxes, p).y) < 2.2f) { best_pd = d; best_p = p; tx = AT(health_boxes, p).x; tz = AT(health_boxes, p).z; }
+} else if (low_ammo && AT(ammo_boxes, p).timer == 0) {
+float d = dist_2d(bot->x - AT(ammo_boxes, p).x, bot->z - AT(ammo_boxes, p).z);
+if (d < best_pd && fabsf(bot->y - AT(ammo_boxes, p).y) < 2.2f) { best_pd = d; best_p = p; tx = AT(ammo_boxes, p).x; tz = AT(ammo_boxes, p).z; }
+}
+}
+if (best_p < 0) {
+int lk = (bot->team == 1) ? 0 : 1;
+tx = AT(lockers, lk).x + ((bot->team == 1) ? 1.2f : -1.2f);
+tz = AT(lockers, lk).z;
+}
+} else if (target_kind == 3 && best_ed > 6.5f) {
+/ Идём на дистанцию атаки турели /
+tx = sentry_x; tz = sentry_z;
+} else if (bot->role == 1 && bot->cls == 6 && !bot->has_intel) {
+/ Охрана разведданных ТОЛЬКО ботом-Инженером /
+float pat_x = h_ix + ((frame_tick / 180) % 2 == 0 ? -4.5f : 1.5f) * hsign;
+float pat_z = h_iz - 1.5f * hsign;
+if (bot->wp == 1) {
+tx = -1.5f * hsign; tz = 34.5f * hsign;
+if (dist_2d(bot->x - tx, bot->z - tz) < 1.6f) bot->wp = 2;
+} else {
+tx = pat_x; tz = pat_z;
+}
+} else if (target_kind != 0 && !bot->has_intel && best_ed > 5.5f && (b % 2 == 1)) {
+/ Половина ботов активно преследует и убивает соперников */
+tx = etx; tz = etz;
+} else {
+if (bot->has_intel) {
+if (bot->wp == 4) {
+tx = -1.5f * esign; tz = 34.5f * esign;
+if (dist_2d(bot->x - tx, bot->z - tz) < 1.8f) bot->wp = 5;
+} else if (bot->wp == 5) {
+tx = 0.0f; tz = 0.0f;
+if (dist_2d(bot->x - tx, bot->z - tz) < 2.8f) bot->wp = 6;
+} else if (bot->wp == 6) {
+tx = -1.5f * hsign; tz = 34.5f * hsign;
+if (dist_2d(bot->x - tx, bot->z - tz) < 1.8f) bot->wp = 7;
+} else {
+tx = h_ix; tz = h_iz;
+if (fabsf(bot->x - tx) < 2.7f && fabsf(bot->z - tz) < 2.0f) {
+bot->has_intel = 0; bot->score += 10; bot->wp = 1;
+if (bot->team == 1) blu_caps++; else red_caps++;
+}
 }
 } else {
-if (blu_intel_state == 0 && dist_2d(px - b_ix, pz - b_iz) < 1.5f) { blu_intel_state = 1; player_has_intel = 1; }
-if (player_has_intel && dist_2d(px - intel_red_x, pz - intel_red_z) < 2.2f) {
-red_caps++; p_score += 10; player_has_intel = 0; blu_intel_state = 0;
-b_ix = intel_blu_x; b_iy = intel_blu_y; b_iz = intel_blu_z;
-if (red_caps >= 3) { win_team = 2; state = 8; }
+if (bot->wp == 1) {
+tx = ((b % 3) - 1) * 2.2f; tz = 0.0f;
+if (dist_2d(bot->x - tx, bot->z - tz) < 2.4f) bot->wp = 2;
+} else if (bot->wp == 2) {
+tx = -1.5f * esign; tz = 24.0f * esign;
+if (dist_2d(bot->x - tx, bot->z - tz) < 1.8f) bot->wp = 3;
+} else if (bot->wp == 3) {
+tx = -1.5f * esign; tz = 34.5f * esign;
+if (dist_2d(bot->x - tx, bot->z - tz) < 1.8f) bot->wp = 4;
+} else {
+tx = e_ix; tz = e_iz;
+int already_taken = (team == bot->team && player_has_intel);
+for (int k = 0; k < MAX_BOTS; k++) if (AT(bots, k).team == bot->team && AT(bots, k).has_intel) already_taken = 1;
+if (!already_taken && fabsf(bot->x - tx) < 2.7f && fabsf(bot->z - tz) < 2.0f) {
+bot->has_intel = 1; bot->wp = 4;
+strcpy(hud_msg, (bot->team == team) ? "ALLY TOOK ENEMY INTEL!" : "ENEMY TOOK YOUR INTEL!");
+msg_timer = 80;
 }
 }
 }
-if (sentry_active && sentry_cd == 0) {
-int s_target = -1; float s_best = 18.0f;
-for (int i = 0; i < MAX_BOTS; i++) {
-Bot* b = bots + i;
-if (!b->active || b->dead_timer > 0 || b->team == player_team) continue;
-float d = dist_2d(b->x - sentry_x, b->z - sentry_z);
-if (d < s_best && !line_blocked_by_wall(sentry_x, sentry_z, b->x, b->z)) { s_best = d; s_target = i; }
 }
-if (s_target >= 0) {
-Bot* tb = bots + s_target;
-sentry_yaw = atan2f(tb->x - sentry_x, tb->z - sentry_z);
-tb->hp -= 16; sentry_cd = 10;
-spawn_tracer(sentry_x, sentry_y + 0.72f, sentry_z, tb->x, tb->y + 1.05f, tb->z, 0xFF44EEFF, 3);
-if (tb->hp <= 0) {
-tb->hp = 0; tb->dead_timer = 150; tb->deaths++; tb->burn_timer = 0; p_kills++; p_score += 2;
-if (tb->has_intel) {
-tb->has_intel = 0;
-if (tb->team == 1) red_intel_state = 0; else blu_intel_state = 0;
+float bdx = tx - bot->x, bdz = tz - bot->z;
+float bdist = dist_2d(bdx, bdz);
+float step = get_class_spd(bot->cls) * 0.72f;
+float vx = 0.0f, vz = 0.0f;
+if (bdist > 0.25f) {
+bot->yaw = atan2f(bdx, bdz);
+bot->walk += 0.18f;
+vx = (bdx / bdist) * step;
+vz = (bdz / bdist) * step;
+}
+/* Уклонение ботов от атак в бою */
+if (target_kind != 0 && setup_timer == 0) {
+if (bot->dodge_timer == 0) {
+bot->dodge_timer = 22 + (rand() % 28);
+bot->dodge_dir = ((rand() % 2) == 0) ? 1.0f : -1.0f;
+}
+float aim_ang = atan2f(etx - bot->x, etz - bot->z);
+float sx = cosf(aim_ang) * step * 0.65f * bot->dodge_dir;
+float sz = -sinf(aim_ang) * step * 0.65f * bot->dodge_dir;
+vx = vx * 0.65f + sx;
+vz = vz * 0.65f + sz;
+bot->walk += 0.14f;
+}
+float nx = bot->x + vx;
+float nz = bot->z + vz;
+int cx = check_collision(nx, bot->y, bot->z, 0.42f, 1.75f, bot->team, NULL);
+int cz = check_collision(bot->x, bot->y, nz, 0.42f, 1.75f, bot->team, NULL);
+if (!cx) bot->x = nx;
+else {
+float side = (bot->z < 0.0f) ? 0.08f : -0.08f;
+if (!check_collision(bot->x, bot->y, bot->z + side, 0.42f, 1.75f, bot->team, NULL)) bot->z += side;
+}
+if (!cz) bot->z = nz;
+else {
+float side = (bot->x < 0.0f) ? 0.08f : -0.08f;
+if (!check_collision(bot->x + side, bot->y, bot->z, 0.42f, 1.75f, bot->team, NULL)) bot->x += side;
+}
+if (frame_tick % 30 == 0) {
+if (dist_2d(bot->x - bot->last_x, bot->z - bot->last_z) < 0.35f && setup_timer == 0) {
+bot->stuck_timer += 1.0f;
+if (bot->stuck_timer >= 3.0f) {
+bot->x += ((rand() % 3) - 1) * 1.2f;
+bot->stuck_timer = 0.0f;
+}
+} else bot->stuck_timer = 0.0f;
+bot->last_x = bot->x; bot->last_z = bot->z;
+}
+float bg_y = 0.0f;
+check_collision(bot->x, bot->y, bot->z, 0.42f, 1.75f, bot->team, &bg_y);
+bot->y = bg_y;
+if (bot->y < -2.2f) {
+bot->dead_timer = 600;
+bot->has_intel = 0;
+bot->deaths++;
+bot->burn_timer = 0;
+continue;
+}
+/* Честная стрельба ботов (урон и скорострельность как у игрока + видимые пули/ракеты/огонь) */
+if (target_kind != 0 && bot->fire_cd == 0 && bot->ammo > 0) {
+int bdmg, bcd; float brange;
+get_fair_weapon_stats(bot->cls, &bdmg, &bcd, &brange);
+if (best_ed <= brange) {
+bot->yaw = atan2f(etx - bot->x, etz - bot->z);
+bot->fire_cd = bcd;
+bot->ammo--;
+float bfx = sinf(bot->yaw), bfz = cosf(bot->yaw);
+if (bot->cls == 2 || bot->cls == 4) {
+float rspd = (bot->cls == 2) ? 0.48f : 0.42f;
+float vy_shot = ((ety - bot->y) / (best_ed + 0.1f)) * rspd;
+spawn_rocket(bot->x + bfx * 0.65f, bot->y + 1.25f, bot->z + bfz * 0.65f, bfx * rspd, vy_shot, bfz * rspd, bot->team, (bot->cls == 4) ? 1 : 0);
+} else {
+unsigned int tcol = (bot->cls == 3) ? 0xEE2288FF : ((bot->team == 1) ? 0xEEFFDD66 : 0xEE6688FF);
+float aim_y = ety + ((target_kind == 3) ? 0.72f : 1.15f);
+spawn_tracer(bot->x + bfx * 0.55f, bot->y + 1.20f, bot->z + bfz * 0.55f, etx, aim_y, etz, tcol, (bot->cls == 3) ? 5 : 3);
+int acc = (bot->cls == 3) ? 92 : ((bot->cls == 5 || bot->cls == 7) ? 58 : 68);
+if ((rand() % 100) < acc) {
+if (target_kind == 3) {
+sentry_hp -= bdmg;
+if (sentry_hp <= 0) {
+sentry_active = 0;
+spawn_explosion(sentry_x, sentry_y + 0.6f, sentry_z);
+bot->score += 2;
+strcpy(hud_msg, "YOUR SENTRY WAS DESTROYED!");
+msg_timer = 100;
+}
+} else if (target_kind == 1 && uber_timer == 0) {
+hp -= bdmg;
+hurt_flash = 8;
+if (bot->cls == 3) burn_timer = 150;
+if (hp <= 0) {
+hp = 0; p_deaths++; bot->kills++; bot->score += 2; respawn_timer = 600; spec_idx = 0; player_has_intel = 0; burn_timer = 0;
+strcpy(hud_msg, "YOU WERE KILLED!"); msg_timer = 100;
+}
+} else if (target_kind == 2 && target_idx >= 0) {
+Bot* eb = bots + target_idx;
+eb->hp -= bdmg;
+if (bot->cls == 3) eb->burn_timer = 150;
+if (eb->hp <= 0) {
+eb->dead_timer = 600; eb->has_intel = 0; eb->deaths++; eb->burn_timer = 0; bot->kills++; bot->score += 2;
 }
 }
+}
+}
+}
+}
+}
+if (blu_caps >= 3 || red_caps >= 3) {
+int win = ((blu_caps >= 3 && team == 1) || (red_caps >= 3 && team == 2));
+strcpy(hud_msg, win ? "VICTORY! 3 CAPTURES!" : "DEFEAT! ENEMY 3 CAPTURES!");
+msg_timer = 180;
+blu_caps = 0; red_caps = 0; player_has_intel = 0; setup_timer = 1800; burn_timer = 0;
+px = (team == 1) ? spawn_blu_x : spawn_red_x;
+pz = (team == 1) ? spawn_blu_z : spawn_red_z;
+py = 0.0f; vy = 0.0f;
+for (int b = 0; b < MAX_BOTS; b++) {
+AT(bots, b).has_intel = 0; AT(bots, b).wp = 0; AT(bots, b).burn_timer = 0;
+AT(bots, b).x = (AT(bots, b).team == 1) ? spawn_blu_x : spawn_red_x;
+AT(bots, b).z = (AT(bots, b).team == 1) ? spawn_blu_z : spawn_red_z;
+AT(bots, b).y = 0.0f;
 }
 }
 for (int r = 0; r < MAX_ROCKETS; r++) {
 Rocket* rk = rockets + r;
 if (!rk->active) continue;
 rk->x += rk->vx; rk->y += rk->vy; rk->z += rk->vz;
-int hit_wall = check_collision(rk->x, rk->y - 1.0f, rk->z, rk->team, 1) || rk->y < 0.1f || rk->y > 9.0f;
-int hit_ent = 0;
-if (rk->team != player_team && dead_timer == 0 && !uber_active && dist_2d(rk->x - px, rk->z - pz) < 0.85f && fabsf(rk->y - (py + 1.0f)) < 1.2f) {
-hit_ent = 1;
+if (rk->kind == 1) rk->vy -= 0.012f;
+int hit = check_collision(rk->x, rk->y, rk->z, 0.15f, 0.15f, rk->team, NULL);
+if (rk->team != team && respawn_timer == 0 && fabsf(rk->x - px) < 0.8f && fabsf(rk->z - pz) < 0.8f && fabsf(rk->y - (py + 1.0f)) < 1.1f) hit = 1;
+if (rk->team != team && sentry_active && fabsf(rk->x - sentry_x) < 0.85f && fabsf(rk->z - sentry_z) < 0.85f && fabsf(rk->y - (sentry_y + 0.6f)) < 1.0f) hit = 1;
+for (int b = 0; b < MAX_BOTS; b++) {
+if (!AT(bots, b).dead_timer && AT(bots, b).team != rk->team && fabsf(rk->x - AT(bots, b).x) < 0.8f && fabsf(rk->z - AT(bots, b).z) < 0.8f && fabsf(rk->y - (AT(bots, b).y + 1.0f)) < 1.1f) hit = 1;
 }
-if (rk->team != player_team && sentry_active && dist_2d(rk->x - sentry_x, rk->z - sentry_z) < 0.9f) {
-hit_ent = 1;
-}
-for (int i = 0; i < MAX_BOTS; i++) {
-Bot* b = bots + i;
-if (!b->active || b->dead_timer > 0 || b->team == rk->team) continue;
-if (dist_2d(rk->x - b->x, rk->z - b->z) < 0.85f && fabsf(rk->y - (b->y + 1.0f)) < 1.2f) { hit_ent = 1; break; }
-}
-if (hit_wall || hit_ent) {
+if (hit || fabsf(rk->x) > 35.0f || fabsf(rk->z) > 55.0f) {
 rk->active = 0;
 spawn_explosion(rk->x, rk->y, rk->z);
-if (rk->team != player_team && dead_timer == 0 && !uber_active && dist_2d(rk->x - px, rk->z - pz) < 3.4f) {
-hp -= 82;
-if (hp <= 0) {
-hp = 0; dead_timer = 150; p_deaths++; burn_timer = 0;
-if (player_has_intel) {
-player_has_intel = 0;
-if (player_team == 1) red_intel_state = 0; else blu_intel_state = 0;
+if (rk->team == team && (player_class == 2 || player_class == 4) && respawn_timer == 0) {
+float rdx = px - rk->x, rdy = (py + 0.8f) - rk->y, rdz = pz - rk->z;
+float rdist = sqrtf(rdx * rdx + rdy * rdy + rdz * rdz);
+if (rdist < 3.8f) {
+float boost = (3.8f - rdist) / 3.8f;
+vy = 0.25f + boost * 0.22f;
+on_ground = 0; jump_count = 1;
+float push_x = (rdx / (rdist + 0.1f)) * boost * 0.65f;
+float push_z = (rdz / (rdist + 0.1f)) * boost * 0.65f;
+if (!check_collision(px + push_x, py + 0.2f, pz, 0.42f, 1.75f, team, NULL)) px += push_x;
+if (!check_collision(px, py + 0.2f, pz + push_z, 0.42f, 1.75f, team, NULL)) pz += push_z;
+if (uber_timer == 0) {
+hp -= (int)(32.0f * boost);
+hurt_flash = 8;
+if (hp <= 0) { hp = 0; p_deaths++; respawn_timer = 600; spec_idx = 0; player_has_intel = 0; burn_timer = 0; strcpy(hud_msg, "BLEW YOURSELF UP!"); msg_timer = 100; }
 }
 }
-}
-if (rk->team != player_team && sentry_active && dist_2d(rk->x - sentry_x, rk->z - sentry_z) < 3.4f) {
-sentry_hp -= 82;
-if (sentry_hp <= 0) { sentry_active = 0; spawn_explosion(sentry_x, sentry_y + 0.6f, sentry_z); }
-}
-for (int i = 0; i < MAX_BOTS; i++) {
-Bot* b = bots + i;
-if (!b->active || b->dead_timer > 0 || b->team == rk->team) continue;
-if (dist_2d(rk->x - b->x, rk->z - b->z) < 3.4f) {
-b->hp -= 82;
-if (rk->team == player_team) hit_timer = 8;
-if (b->hp <= 0) {
-b->hp = 0; b->dead_timer = 150; b->deaths++; b->burn_timer = 0;
-if (rk->team == player_team) { p_kills++; p_score += 2; }
-if (b->has_intel) {
-b->has_intel = 0;
-if (b->team == 1) red_intel_state = 0; else blu_intel_state = 0;
+} else if (rk->team != team && respawn_timer == 0 && uber_timer == 0) {
+float rdist = dist_2d(px - rk->x, pz - rk->z);
+if (rdist < 3.2f && fabsf(py - rk->y) < 2.5f) {
+hp -= 65;
+hurt_flash = 8;
+if (hp <= 0) { hp = 0; p_deaths++; respawn_timer = 600; spec_idx = 0; player_has_intel = 0; burn_timer = 0; strcpy(hud_msg, "YOU WERE KILLED!"); msg_timer = 100; }
 }
 }
-}
-}
-}
-}
-if (opt_bots) {
-for (int i = 0; i < MAX_BOTS; i++) {
-Bot* b = bots + i;
-if (!b->active) continue;
-if (b->burn_timer > 0 && b->dead_timer == 0) {
-b->burn_timer--;
-if (b->burn_timer % 25 == 0) {
-b->hp -= 3;
-if (b->hp <= 0) {
-b->hp = 0; b->dead_timer = 150; b->deaths++; b->burn_timer = 0;
-if (b->has_intel) {
-b->has_intel = 0;
-if (b->team == 1) red_intel_state = 0; else blu_intel_state = 0;
-}
-continue;
-}
-}
-}
-if (b->dead_timer > 0) {
-b->dead_timer--;
-if (b->dead_timer == 0) {
-b->hp = b->max_hp; b->wp = 0; b->burn_timer = 0;
-get_bot_spawn(b->team, i % 5, &b->x, &b->z, &b->yaw);
-b->y = get_floor_y(b->x, 2.0f, b->z); if (b->y < -5.0f) b->y = 0.0f;
-}
-continue;
-}
-if (setup_timer > 0) continue;
-/* Лечение союзников ботом-Медиком /
-if (b->cls == 7 && ((int)(anim_time * 30) % 10 == 0)) {
-if (b->team == player_team && dead_timer == 0 && hp < max_hp && dist_2d(b->x - px, b->z - pz) < 6.5f) {
-hp += 4; if (hp > max_hp) hp = max_hp;
-if (burn_timer > 0) burn_timer -= 10;
-spawn_tracer(b->x, b->y + 1.1f, b->z, px, py + 1.1f, pz, (b->team == 1) ? 0xFFFFAA44 : 0xFF4444FF, 4);
-}
-for (int a = 0; a < MAX_BOTS; a++) {
-Bot ally = bots + a;
-if (a != i && ally->active && ally->dead_timer == 0 && ally->team == b->team && ally->hp < ally->max_hp && dist_2d(b->x - ally->x, b->z - ally->z) < 6.5f) {
-ally->hp += 4; if (ally->hp > ally->max_hp) ally->hp = ally->max_hp;
-if (ally->burn_timer > 0) ally->burn_timer -= 10;
-spawn_tracer(b->x, b->y + 1.1f, b->z, ally->x, ally->y + 1.1f, ally->z, (b->team == 1) ? 0xFFFFAA44 : 0xFF4444FF, 4);
-}
-}
-}
-float bspd = (b->cls == 1) ? 0.125f : ((b->cls == 5) ? 0.082f : 0.105f);
-int target_type = 0; /* 1=игрок, 2=вражеский бот, 3=турель */
-int target_bot = -1;
-float tx = 0.0f, tz = 0.0f, ty = 0.0f;
-float best_ed = 26.0f;
-if (b->team != player_team && dead_timer == 0 && !cloak) {
-float dp = dist_2d(px - b->x, pz - b->z);
-if (dp < best_ed && !line_blocked_by_wall(b->x, b->z, px, pz)) {
-best_ed = dp; target_type = 1; tx = px; tz = pz; ty = py;
-}
-}
-for (int e = 0; e < MAX_BOTS; e++) {
-Bot* eb = bots + e;
-if (!eb->active || eb->dead_timer > 0 || eb->team == b->team) continue;
-float de = dist_2d(eb->x - b->x, eb->z - b->z);
-if (de < best_ed && !line_blocked_by_wall(b->x, b->z, eb->x, eb->z)) {
-best_ed = de; target_type = 2; target_bot = e; tx = eb->x; tz = eb->z; ty = eb->y;
-}
-}
-/* ПЕРВАЯ ЗАДАЧА ДЛЯ СОПЕРНИКА: если видит вражескую турель — сломать её! */
-if (b->team != player_team && sentry_active) {
-float ds = dist_2d(sentry_x - b->x, sentry_z - b->z);
-if (ds < 26.0f && !line_blocked_by_wall(b->x, b->z, sentry_x, sentry_z)) {
-best_ed = ds; target_type = 3; tx = sentry_x; tz = sentry_z; ty = sentry_y;
-}
-}
-float gx = 0.0f, gz = 0.0f;
-if (target_type == 3 && best_ed > 6.0f) {
-gx = sentry_x; gz = sentry_z;
-} else if (target_type != 0 && !b->has_intel && best_ed > 6.5f && b->role == 0) {
-gx = tx; gz = tz;
-} else if (b->role == 1 && !b->has_intel) {
-float hx = (b->team == 1) ? intel_blu_x : intel_red_x;
-float hz = (b->team == 1) ? intel_blu_z : intel_red_z;
-gx = hx + sinf(anim_time + i) * 2.2f;
-gz = hz + cosf(anim_time + i) * 2.2f;
-} else {
-float gate_x = (b->team == 1) ? gate_blu_x : gate_red_x;
-float gate_z = (b->team == 1) ? gate_blu_z : gate_red_z;
-float enemy_ix = (b->team == 1) ? r_ix : b_ix;
-float enemy_iz = (b->team == 1) ? r_iz : b_iz;
-float home_ix = (b->team == 1) ? intel_blu_x : intel_red_x;
-float home_iz = (b->team == 1) ? intel_blu_z : intel_red_z;
-if (b->wp == 0) { gx = gate_x + ((b->team == 1) ? 2.5f : -2.5f); gz = gate_z; if (dist_2d(b->x - gx, b->z - gz) < 2.2f) b->wp = 1; }
-else if (b->wp == 1) { gx = (b->team == 1) ? -8.5f : 8.5f; gz = (b->team == 1) ? -14.0f : 14.0f; if (dist_2d(b->x - gx, b->z - gz) < 2.5f) b->wp = 2; }
-else if (b->wp == 2) { gx = 0.0f; gz = 0.0f; if (dist_2d(b->x - gx, b->z - gz) < 3.0f) b->wp = 3; }
-else if (b->wp == 3) { gx = (b->team == 1) ? 8.5f : -8.5f; gz = (b->team == 1) ? 14.0f : -14.0f; if (dist_2d(b->x - gx, b->z - gz) < 2.5f) b->wp = 4; }
-else if (b->wp == 4) { gx = enemy_ix; gz = enemy_iz; }
-else if (b->wp == 5) { gx = (b->team == 1) ? 8.5f : -8.5f; gz = (b->team == 1) ? 14.0f : -14.0f; if (dist_2d(b->x - gx, b->z - gz) < 2.5f) b->wp = 6; }
-else if (b->wp == 6) { gx = 0.0f; gz = 0.0f; if (dist_2d(b->x - gx, b->z - gz) < 3.0f) b->wp = 7; }
-else if (b->wp == 7) { gx = (b->team == 1) ? -8.5f : 8.5f; gz = (b->team == 1) ? -14.0f : 14.0f; if (dist_2d(b->x - gx, b->z - gz) < 2.5f) b->wp = 8; }
-else { gx = home_ix; gz = home_iz; }
-}
-move_bot_smart(b, gx, gz, bspd);
-if (b->team == 1) {
-if (red_intel_state == 0 && dist_2d(b->x - r_ix, b->z - r_iz) < 1.8f) { red_intel_state = 2 + i; b->has_intel = 1; b->wp = 5; }
-if (b->has_intel) {
-r_ix = b->x; r_iy = b->y + 1.5f; r_iz = b->z;
-if (dist_2d(b->x - intel_blu_x, b->z - intel_blu_z) < 2.5f) {
-blue_caps++; b->score += 10; b->has_intel = 0; red_intel_state = 0; b->wp = 1;
-r_ix = intel_red_x; r_iy = intel_red_y; r_iz = intel_red_z;
-if (blue_caps >= 3) { win_team = 1; state = 8; }
-}
-}
-} else {
-if (blu_intel_state == 0 && dist_2d(b->x - b_ix, b->z - b_iz) < 1.8f) { blu_intel_state = 2 + i; b->has_intel = 1; b->wp = 5; }
-if (b->has_intel) {
-b_ix = b->x; b_iy = b->y + 1.5f; b_iz = b->z;
-if (dist_2d(b->x - intel_red_x, b->z - intel_red_z) < 2.5f) {
-red_caps++; b->score += 10; b->has_intel = 0; blu_intel_state = 0; b->wp = 1;
-b_ix = intel_blu_x; b_iy = intel_blu_y; b_iz = intel_blu_z;
-if (red_caps >= 3) { win_team = 2; state = 8; }
-}
-}
-}
-/* Честная стрельба ботов (трассеры, огонь Пиро, ракеты Солдата/Подрывника) */
-if (b->fire_cd > 0) b->fire_cd--;
-if (target_type != 0 && b->fire_cd == 0) {
-int bdmg, bcd; float brange;
-get_class_weapon_stats(b->cls, &bdmg, &bcd, &brange);
-if (best_ed <= brange) {
-b->yaw = atan2f(tx - b->x, tz - b->z);
-b->fire_cd = bcd;
-float bfx = sinf(b->yaw), bfz = cosf(b->yaw);
-if (b->cls == 2 || b->cls == 4) {
-float rspd = (b->cls == 2) ? 0.52f : 0.44f;
-float vy_shot = ((ty - b->y) / (best_ed + 0.1f)) * rspd;
-spawn_rocket(b->x + bfx * 0.7f, b->y + 1.25f, b->z + bfz * 0.7f, bfx * rspd, vy_shot, bfz * rspd, b->team);
-} else {
-unsigned int tcol = (b->cls == 3) ? 0xEE2288FF : ((b->team == 1) ? 0xDDFFCC66 : 0xDD6688FF);
-spawn_tracer(b->x + bfx * 0.5f, b->y + 1.15f, b->z + bfz * 0.5f,
-tx, ty + ((target_type == 3) ? 0.7f : 1.05f), tz,
-tcol, (b->cls == 3) ? 5 : 4);
-if (target_type == 3) {
-sentry_hp -= bdmg;
+if (rk->team != team && sentry_active && dist_2d(sentry_x - rk->x, sentry_z - rk->z) < 3.2f) {
+sentry_hp -= 65;
 if (sentry_hp <= 0) {
 sentry_active = 0;
 spawn_explosion(sentry_x, sentry_y + 0.6f, sentry_z);
-b->score += 2;
-}
-} else if (target_type == 1 && !uber_active) {
-hp -= bdmg;
-if (b->cls == 3) burn_timer = 150;
-if (hp <= 0) {
-hp = 0; dead_timer = 150; p_deaths++; burn_timer = 0; b->kills++; b->score += 2;
-if (player_has_intel) {
-player_has_intel = 0;
-if (player_team == 1) red_intel_state = 0; else blu_intel_state = 0;
+strcpy(hud_msg, "YOUR SENTRY WAS DESTROYED!");
+msg_timer = 100;
 }
 }
-} else if (target_type == 2 && target_bot >= 0) {
-Bot* eb = bots + target_bot;
-eb->hp -= bdmg;
-if (b->cls == 3) eb->burn_timer = 150;
-if (eb->hp <= 0) {
-eb->hp = 0; eb->dead_timer = 150; eb->deaths++; eb->burn_timer = 0; b->kills++; b->score += 2;
-if (eb->has_intel) {
-eb->has_intel = 0;
-if (eb->team == 1) red_intel_state = 0; else blu_intel_state = 0;
+for (int b = 0; b < MAX_BOTS; b++) {
+if (!AT(bots, b).dead_timer && AT(bots, b).team != rk->team && dist_2d(AT(bots, b).x - rk->x, AT(bots, b).z - rk->z) < 3.0f &&
+has_line_of_sight(rk->x, rk->y + 0.3f, rk->z, AT(bots, b).x, AT(bots, b).y + 1.0f, AT(bots, b).z)) {
+AT(bots, b).hp -= 65;
+if (rk->team == team) hit_marker = 12;
+if (AT(bots, b).hp <= 0) {
+AT(bots, b).dead_timer = 600; AT(bots, b).has_intel = 0; AT(bots, b).deaths++; AT(bots, b).burn_timer = 0;
+if (rk->team == team) { p_kills++; p_score += 2; }
 }
 }
 }
 }
 }
+for (int e = 0; e < 12; e++) if (AT(explosions, e).timer > 0) AT(explosions, e).timer--;
 }
 }
+sceGuStart(GU_DIRECT, dList);
+if (state == 4) {
+unsigned int sky = (current_map == 1) ? 0xFF8EC5F5 : ((current_map == 2) ? 0xFF1A100C : 0xFFA88868);
+sceGuClearColor(sky); sceGuClearDepth(0);
+sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
+sceGuEnable(GU_DEPTH_TEST);
+float fov = (player_class == 8 && sniper_zoom && respawn_timer == 0) ? 24.0f : 65.0f;
+float eye_y = crouched ? 0.95f : 1.55f;
+float cam_x = px, cam_y = py + eye_y, cam_z = pz, cam_yaw = yaw, cam_pitch = pitch;
+if (respawn_timer > 0) {
+int found = -1;
+for (int k = 0; k < 4; k++) {
+int idx = (spec_idx + k) % 4;
+if (!AT(bots, idx).dead_timer) { found = idx; spec_idx = idx; break; }
 }
+if (found >= 0) {
+Bot* sb = bots + found;
+cam_yaw = sb->yaw + 3.14159f;
+cam_pitch = -0.15f;
+cam_x = sb->x + sinf(cam_yaw) * 2.4f;
+cam_y = sb->y + 2.05f;
+cam_z = sb->z + cosf(cam_yaw) * 2.4f;
 }
+} else if (cam_shake > 0.0f) {
+cam_x += (((rand() % 200) - 100) * 0.01f) * cam_shake;
+cam_y += (((rand() % 200) - 100) * 0.01f) * cam_shake;
+}
+/* Дальность прорисовки увеличена до 260.0f, чтобы не пропадали пол и стены */
 sceGumMatrixMode(GU_PROJECTION); sceGumLoadIdentity();
-float fov_now = (player_cls == 8 && sniper_zoom) ? 24.0f : (float)opt_fov;
-sceGumPerspective(fov_now, 480.0f / 272.0f, 0.1f, 130.0f);
+sceGumPerspective(fov, 480.0f / 272.0f, 0.15f, 260.0f);
 sceGumMatrixMode(GU_VIEW); sceGumLoadIdentity();
-sceGumRotateX(-pitch); sceGumRotateY(yaw);
-ScePspFVector3 cam = { -px, -(py + 1.55f), -pz };
+sceGumRotateX(-cam_pitch); sceGumRotateY(-cam_yaw);
+ScePspFVector3 cam = { -cam_x, -cam_y, -cam_z };
 sceGumTranslate(&cam);
 sceGumMatrixMode(GU_MODEL); sceGumLoadIdentity();
-if (map_boxes) {
-for (int i = 0; i < map_count; i++) {
-MapBox* b = map_boxes + i;
-if (b->gate_team != 0 && setup_timer <= 0 && b->gate_team == player_team) continue;
-draw_3d_box(b->x, b->y, b->z, b->sx, b->sy, b->sz, b->ct, b->cs);
+draw_skybox(current_map, cam_x, cam_y, cam_z, intel_rot);
+for (int i = 0; i < map_count; i++) draw_3d_box(AT(map_boxes, i).x, AT(map_boxes, i).y, AT(map_boxes, i).z, AT(map_boxes, i).sx, AT(map_boxes, i).sy, AT(map_boxes, i).sz, AT(map_boxes, i).ct, AT(map_boxes, i).cs);
+for (int i = 0; i < 6; i++) {
+if (AT(ammo_boxes, i).timer == 0) {
+sceGumPushMatrix();
+ScePspFVector3 ap = { AT(ammo_boxes, i).x, AT(ammo_boxes, i).y + sinf(intel_rot * 1.5f) * 0.04f, AT(ammo_boxes, i).z };
+sceGumTranslate(&ap);
+sceGumRotateY(intel_rot);
+draw_3d_box(0, 0, 0, 0.52f, 0.38f, 0.38f, 0xFF44AA55, 0xFF287735);
+draw_3d_box(0, 0.20f, 0, 0.36f, 0.03f, 0.14f, 0xFF33B5E5, 0xFF2288AA);
+sceGumPopMatrix();
+}
+if (AT(health_boxes, i).timer == 0) {
+sceGumPushMatrix();
+ScePspFVector3 hp_pos = { AT(health_boxes, i).x, AT(health_boxes, i).y + sinf(intel_rot * 1.5f + 1.0f) * 0.04f, AT(health_boxes, i).z };
+sceGumTranslate(&hp_pos);
+sceGumRotateY(-intel_rot);
+draw_3d_box(0, 0, 0, 0.52f, 0.42f, 0.52f, 0xFFEEEEEE, 0xFFCCCCCC);
+draw_3d_box(0, 0.22f, 0, 0.34f, 0.04f, 0.12f, 0xFF2222DD, 0xFF2222DD);
+draw_3d_box(0, 0.22f, 0, 0.12f, 0.04f, 0.34f, 0xFF2222DD, 0xFF2222DD);
+sceGumPopMatrix();
 }
 }
-for (int l = 0; l < 2; l++) draw_resupply_locker((lockers + l)->x, (lockers + l)->y, (lockers + l)->z, (lockers + l)->team);
-for (int p = 0; p < 6; p++) {
-PickupBox* hb = health_boxes + p;
-if (hb->timer == 0) {
-draw_3d_box(hb->x, hb->y + sinf(anim_time * 3.0f) * 0.06f, hb->z, 0.44f, 0.32f, 0.44f, 0xFFEEEEEE, 0xFFCCCCCC);
-draw_3d_box(hb->x, hb->y + 0.17f + sinf(anim_time * 3.0f) * 0.06f, hb->z, 0.24f, 0.04f, 0.08f, 0xFF2222EE, 0xFF2222EE);
-draw_3d_box(hb->x, hb->y + 0.17f + sinf(anim_time * 3.0f) * 0.06f, hb->z, 0.08f, 0.04f, 0.24f, 0xFF2222EE, 0xFF2222EE);
+for (int i = 0; i < 2; i++) draw_resupply_locker(AT(lockers, i).x, AT(lockers, i).y, AT(lockers, i).z, AT(lockers, i).team);
+int blu_taken = (team == 2 && player_has_intel);
+int red_taken = (team == 1 && player_has_intel);
+for (int b = 0; b < MAX_BOTS; b++) {
+if (AT(bots, b).team == 2 && AT(bots, b).has_intel) blu_taken = 1;
+if (AT(bots, b).team == 1 && AT(bots, b).has_intel) red_taken = 1;
 }
-PickupBox* ab = ammo_boxes + p;
-if (ab->timer == 0) {
-draw_3d_box(ab->x, ab->y + sinf(anim_time * 3.0f + 1.0f) * 0.06f, ab->z, 0.46f, 0.34f, 0.36f, 0xFF3E4E3A, 0xFF283425);
-draw_3d_box(ab->x, ab->y + 0.05f + sinf(anim_time * 3.0f + 1.0f) * 0.06f, ab->z, 0.48f, 0.06f, 0.38f, 0xFF33B5E5, 0xFF2288AA);
+if (!blu_taken) draw_briefcase(intel_blu_x, intel_blu_y, intel_blu_z, 1, intel_rot);
+if (!red_taken) draw_briefcase(intel_red_x, intel_red_y, intel_red_z, 2, intel_rot);
+if (sentry_active) draw_sentry(sentry_x, sentry_y, sentry_z, team, sentry_yaw, sentry_cd > 6, 0);
+if (player_class == 6 && pda_open && respawn_timer == 0) {
+float gx = px - sinf(yaw) * 1.8f, gz = pz - cosf(yaw) * 1.8f;
+draw_sentry(gx, py, gz, team, yaw + 3.14159f, 0, 1);
 }
+if (healing_target >= 0 && !AT(bots, healing_target).dead_timer) {
+unsigned int bc = (team == 1) ? 0xCCFFAA33 : 0xCC3344FF;
+for (int s = 1; s <= 6; s++) {
+float t = s / 7.0f;
+draw_3d_box(px + (AT(bots, healing_target).x - px)*t, py + 1.25f + (AT(bots, healing_target).y - py)*t, pz + (AT(bots, healing_target).z - pz)*t, 0.14f, 0.14f, 0.14f, bc, bc);
 }
-if (blu_intel_state != 1) draw_briefcase(b_ix, b_iy, b_iz, 1, anim_time * 1.5f);
-if (red_intel_state != 1) draw_briefcase(r_ix, r_iy, r_iz, 2, anim_time * 1.5f);
-if (sentry_active) draw_sentry(sentry_x, sentry_y, sentry_z, player_team, sentry_yaw, (sentry_cd > 6), 0);
-if (player_cls == 6 && pda_open && pda_sel == 0 && !sentry_active) {
-float gx = px + sinf(yaw) * 1.6f, gz = pz - cosf(yaw) * 1.6f;
-float gy = get_floor_y(gx, py + 0.5f, gz); if (gy < -5.0f) gy = py;
-draw_sentry(gx, gy, gz, player_team, -yaw + 3.14159f, 0, 1);
 }
 draw_tracers();
 if (tracers) {
 for (int i = 0; i < MAX_TRACERS; i++) {
-if ((tracers + i)->timer > 0) (tracers + i)->timer--;
+if (AT(tracers, i).timer > 0) AT(tracers, i).timer--;
 }
 }
-for (int r = 0; r < MAX_ROCKETS; r++) {
-Rocket* rk = rockets + r;
-if (rk->active) draw_3d_box(rk->x, rk->y, rk->z, 0.16f, 0.16f, 0.34f, 0xFF2299FF, 0xFF444444);
-}
-for (int e = 0; e < 12; e++) {
-Explosion* ex = explosions + e;
-if (ex->timer > 0) {
-float sz = (13 - ex->timer) * 0.25f;
-draw_3d_box(ex->x, ex->y, ex->z, sz, sz, sz, 0xCC2299FF, 0xCC1144FF);
-ex->timer--;
-}
-}
-if (bots) {
-for (int i = 0; i < MAX_BOTS; i++) {
-Bot* b = bots + i;
-if (!b->active || b->dead_timer > 0) continue;
+for (int b = 0; b < MAX_BOTS; b++) if (!AT(bots, b).dead_timer) {
 sceGumPushMatrix();
-ScePspFVector3 bp = { b->x, b->y, b->z };
+ScePspFVector3 bp = { AT(bots, b).x, AT(bots, b).y, AT(bots, b).z };
 sceGumTranslate(&bp);
-sceGumRotateY(b->yaw);
-draw_character_model(b->cls, b->team, 0, b->walk, 1);
-if (b->burn_timer > 0) {
-float fl = 0.24f + sinf(anim_time * 12.0f + i) * 0.08f;
+sceGumRotateY(AT(bots, b).yaw);
+int b_uber = (b == healing_target && uber_timer > 0) ? 1 : 0;
+draw_character_model(AT(bots, b).cls, AT(bots, b).team, b_uber, AT(bots, b).walk, 1);
+if (AT(bots, b).burn_timer > 0) {
+float fl = 0.24f + sinf(intel_rot * 8.0f + b) * 0.08f;
 draw_3d_box(0.0f, 1.15f, 0.0f, fl, 0.55f, fl, 0xAA2288FF, 0xAA1144FF);
 }
+if (AT(bots, b).has_intel) draw_briefcase(0.0f, 1.15f, -0.28f, (AT(bots, b).team == 1) ? 2 : 1, 0.0f);
 sceGumPopMatrix();
 }
+for (int r = 0; r < MAX_ROCKETS; r++) if (AT(rockets, r).active) {
+if (AT(rockets, r).kind == 1) draw_3d_box(AT(rockets, r).x, AT(rockets, r).y, AT(rockets, r).z, 0.24f, 0.24f, 0.24f, (AT(rockets, r).team == 1) ? 0xFFFFAA33 : 0xFF3344FF, 0xFF333333);
+else draw_3d_box(AT(rockets, r).x, AT(rockets, r).y, AT(rockets, r).z, 0.22f, 0.22f, 0.35f, 0xFF33AAFF, 0xFF2266DD);
 }
-if (dead_timer == 0) draw_viewmodel(player_cls, player_team, bob, recoil, reload_timer, pda_open, cloak, sniper_zoom, minigun_spin);
-if (dead_timer > 0) {
-draw_panel(130, 108, 220, 48, 0xEE1A1817);
-draw_text_centered(130, 220, 116, "YOU WERE KILLED", 0xFF3333FF, 1);
-sprintf(tbuf1, "RESPAWNING IN %d...", (dead_timer + 59) / 60);
-draw_text_centered(130, 220, 134, tbuf1, COL_CREAM, 1);
+for (int e = 0; e < 12; e++) if (AT(explosions, e).timer > 0) {
+float s = (13 - AT(explosions, e).timer) * 0.22f;
+draw_3d_box(AT(explosions, e).x, AT(explosions, e).y, AT(explosions, e).z, s, s, s, 0xAA3399FF, 0xAA1144EE);
+}
+sceGuClear(GU_DEPTH_BUFFER_BIT);
+if (respawn_timer == 0) draw_viewmodel(player_class, team, walk_bob, recoil, reload_timer, pda_open, cloak_active, sniper_zoom, minigun_angle);
+sceGuDisable(GU_DEPTH_TEST);
+if (player_class == 8 && sniper_zoom && respawn_timer == 0) {
+draw_rect(0, 0, 124, 272, 0xFF050505);
+draw_rect(356, 0, 124, 272, 0xFF050505);
+draw_rect(124, 0, 232, 20, 0xFF050505);
+draw_rect(124, 252, 232, 20, 0xFF050505);
+for (int sy = 20; sy < 252; sy += 2) {
+float dy = (float)(sy - 136);
+float dx = sqrtf(116.0f * 116.0f - dy * dy);
+int x_l = 240 - (int)dx;
+int x_r = 240 + (int)dx;
+if (x_l > 124) draw_rect(124, sy, x_l - 124, 2, 0xFF050505);
+if (x_r < 356) draw_rect(x_r, sy, 356 - x_r, 2, 0xFF050505);
+}
+draw_rect(124, 136, 232, 1, 0xAA000000);
+draw_rect(240, 20, 1, 232, 0xAA000000);
+draw_rect(238, 134, 5, 5, (team == 1) ? 0xFFFF8822 : 0xFF2222FF);
+} else if (respawn_timer == 0) {
+draw_rect(238, 132, 4, 8, hit_marker ? 0xFF2222FF : COL_WHITE);
+draw_rect(236, 134, 8, 4, hit_marker ? 0xFF2222FF : COL_WHITE);
+}
+if (hurt_flash > 0) {
+draw_rect(0, 0, 480, 10, 0x882222EE);
+draw_rect(0, 262, 480, 10, 0x882222EE);
+draw_rect(0, 10, 10, 252, 0x882222EE);
+draw_rect(470, 10, 10, 252, 0x882222EE);
+draw_box_outline(0, 0, 480, 272, 0xFF2222FF);
+draw_box_outline(1, 1, 478, 270, 0xFF2222FF);
+} else if (burn_timer > 0) {
+draw_box_outline(2, 2, 476, 268, 0xFF2288FF);
+draw_box_outline(3, 3, 474, 266, 0xFF2288FF);
+} else if (uber_timer > 0) {
+draw_box_outline(2, 2, 476, 268, (team == 1) ? 0xFFFFCC44 : 0xFF4444FF);
+} else if (cloak_active) {
+draw_box_outline(2, 2, 476, 268, 0x88CCCCCC);
+}
+if (setup_timer > 0) {
+int sec = (setup_timer + 59) / 60;
+draw_panel(190, 6, 100, 18, COL_PANEL2);
+sprintf(buf, "SETUP  0:%02d", sec);
+draw_text_centered(190, 100, 11, buf, COL_ORANGE, 1);
+}
+draw_panel(8, 224, 118, 40, (team == 1) ? 0xDD6A4224 : 0xDD24246A);
+draw_rect(18, 232, 10, 24, (hp < 50) ? 0xFF2222EE : 0xFFEEEEEE);
+draw_rect(11, 239, 24, 10, (hp < 50) ? 0xFF2222EE : 0xFFEEEEEE);
+sprintf(buf, "%d", hp);
+draw_text_centered(38, 84, 230, buf, (hp < 50) ? 0xFF3333FF : COL_WHITE, 1);
+draw_text_centered(38, 84, 247, burn_timer > 0 ? "BURNING!" : (crouched ? "CROUCHED" : get_class_short(player_class)), burn_timer > 0 ? 0xFF2288FF : COL_CREAM, 1);
+draw_panel(182, 244, 116, 20, COL_PANEL2);
+draw_rect(188, 248, 28, 12, COL_BLU);
+draw_rect(264, 248, 28, 12, COL_RED);
+sprintf(buf, "%d", blu_caps); draw_text_centered(188, 28, 251, buf, COL_WHITE, 1);
+sprintf(buf, "%d", red_caps); draw_text_centered(264, 28, 251, buf, COL_WHITE, 1);
+draw_text_centered(216, 48, 251, "CTF (3)", COL_CREAM, 1);
+draw_panel(340, 224, 132, 40, (team == 1) ? 0xDD6A4224 : 0xDD24246A);
+if (player_class == 5) {
+sprintf(buf, "%d / %d", clip, reserve);
+draw_text_centered(340, 132, 230, buf, COL_WHITE, 1);
+draw_text_centered(340, 132, 247, (minigun_spin >= 0.85f) ? "SPIN: READY" : "HOLD L: SPIN", COL_CREAM, 1);
+} else if (player_class == 6) {
+sprintf(buf, "%d/%d  MTL:%d", clip, reserve, metal);
+draw_text_centered(340, 132, 230, buf, COL_WHITE, 1);
+draw_text_centered(340, 132, 247, sentry_active ? "SENTRY: READY" : "L: BLUEPRINT", COL_CREAM, 1);
+} else if (player_class == 7) {
+sprintf(buf, "UBER: %d%%", uber_charge);
+draw_text_centered(340, 132, 230, buf, (uber_charge >= 100 || uber_timer > 0) ? 0xFF44EEFF : COL_WHITE, 1);
+draw_text_centered(340, 132, 247, uber_timer > 0 ? "INVULNERABLE!" : (healing_target >= 0 ? "HEALING ALLY" : "R: HEAL ALLY"), COL_CREAM, 1);
+} else if (player_class == 8) {
+sprintf(buf, "%d / %d", clip, reserve);
+draw_text_centered(340, 132, 230, buf, COL_WHITE, 1);
+draw_text_centered(340, 132, 247, sniper_zoom ? "SCOPE: ON (L)" : "L: SNIPER SCOPE", COL_CREAM, 1);
+} else if (player_class == 9) {
+sprintf(buf, "CLOAK: %d%%", cloak_energy);
+draw_text_centered(340, 132, 230, buf, cloak_active ? 0xFF44EEFF : COL_WHITE, 1);
+draw_text_centered(340, 132, 247, backstab_ready ? "BACKSTAB!" : "L: CLOAK | R: STAB", backstab_ready ? 0xFF3333FF : COL_CREAM, 1);
 } else {
-draw_crosshair_hud(player_cls, sniper_zoom, hit_timer, burn_timer);
+sprintf(buf, "%d / %d", clip, reserve);
+draw_text_centered(340, 132, 230, buf, COL_WHITE, 1);
+draw_text_centered(340, 132, 247, reload_timer > 0 ? "RELOADING..." : "SELECT: SCORE", COL_GRAY, 1);
 }
-if (player_has_intel) {
-draw_panel(165, 26, 150, 18, 0xDD222222);
-draw_text_centered(165, 150, 31, "CARRYING INTELLIGENCE!", 0xFF44EEFF, 1);
+if (pad.Buttons & PSP_CTRL_SELECT) {
+draw_panel(24, 14, 432, 240, 0xF01C1917);
+draw_rect(32, 20, 204, 22, COL_BLU);
+draw_rect(244, 20, 204, 22, COL_RED);
+draw_text_centered(32, 204, 27, "BLU TEAM (5)", COL_WHITE, 1);
+draw_text_centered(244, 204, 27, "RED TEAM (5)", COL_WHITE, 1);
+for (int r = 0; r < 5; r++) {
+draw_rect(32, 48 + r * 22, 204, 19, (r % 2 == 0) ? 0x44FFFFFF : 0x22FFFFFF);
+draw_rect(244, 48 + r * 22, 204, 19, (r % 2 == 0) ? 0x44FFFFFF : 0x22FFFFFF);
 }
-draw_match_hud(player_team, player_cls, hp, max_hp, clip, reserve, uber, cloak, metal, blue_caps, red_caps, pda_open, pda_sel, sentry_active, sentry_hp, burn_timer);
-if (state == 5 && (pad.Buttons & PSP_CTRL_SELECT)) {
-draw_scoreboard(player_team, player_cls, p_kills, p_deaths, p_score, blue_caps, red_caps);
-}
-if (state == 5 && (pressed & PSP_CTRL_START)) { state = 6; pause_sel = 0; }
-else if (state == 6) {
-draw_rect(0, 0, 480, 272, 0xAA000000);
-draw_panel(140, 48, 200, 176, COL_PANEL);
-draw_rect(140, 48, 200, 22, COL_ORANGE);
-draw_text_centered(140, 200, 55, "GAME PAUSED", COL_WHITE, 1);
-for (int i = 0; i < 4; i++) draw_tf_button(156, 82 + i * 32, 168, 26, get_pause_item(i), (pause_sel == i), COL_PANEL2);
-if (pressed & PSP_CTRL_UP) pause_sel = (pause_sel + 3) % 4;
-if (pressed & PSP_CTRL_DOWN) pause_sel = (pause_sel + 1) % 4;
-if (pressed & PSP_CTRL_CIRCLE) state = 5;
-if (pressed & PSP_CTRL_CROSS) {
-if (pause_sel == 0) state = 5;
-else if (pause_sel == 1) { state = 7; sub_sel = player_cls - 1; }
-else if (pause_sel == 2) {
-player_team = (player_team == 1) ? 2 : 1; team_sel = player_team;
-player_has_intel = 0; hp = max_hp; burn_timer = 0;
-px = (player_team == 1) ? spawn_blu_x : spawn_red_x;
-pz = (player_team == 1) ? spawn_blu_z : spawn_red_z;
-yaw = (player_team == 1) ? spawn_blu_yaw : spawn_red_yaw;
-py = get_floor_y(px, 2.0f, pz); if (py < -5.0f) py = 0.0f;
-sentry_active = 0; init_bots(player_team); state = 5;
-} else if (pause_sel == 3) state = 0;
+int px_col = (team == 1) ? 38 : 250;
+sprintf(buf, "YOU (%s)   %d", get_class_short(player_class), p_score);
+draw_text_gu(px_col, 53, buf, COL_ORANGE, 1);
+int b_row = 1, r_row = 0;
+if (team == 2) { b_row = 0; r_row = 1; }
+for (int b = 0; b < MAX_BOTS; b++) {
+if (AT(bots, b).team == 1 && b_row < 5) {
+sprintf(buf, "%-10s %d", AT(bots, b).name, AT(bots, b).score);
+draw_text_gu(38, 53 + b_row * 22, buf, COL_WHITE, 1);
+b_row++;
+} else if (AT(bots, b).team == 2 && r_row < 5) {
+sprintf(buf, "%-10s %d", AT(bots, b).name, AT(bots, b).score);
+draw_text_gu(250, 53 + r_row * 22, buf, COL_WHITE, 1);
+r_row++;
 }
 }
+draw_panel(32, 174, 416, 70, COL_PANEL2);
+sprintf(buf, "Kills: %d   Deaths: %d   Captures: %d/%d", p_kills, p_deaths, blu_caps, red_caps);
+draw_text_gu(42, 188, buf, COL_CREAM, 1);
+draw_text_gu(42, 210, "Server: TF2 PSP Local 5v5 (First to 3)", COL_GRAY, 1);
+} else {
+if (backstab_ready && player_class == 9 && respawn_timer == 0) draw_text_centered(0, 480, 152, "[ BACKSTAB READY ]", 0xFF3333FF, 1);
+if (msg_timer > 0) draw_text_centered(0, 480, 28, hud_msg, COL_ORANGE, 1);
+if (respawn_timer > 0) {
+int rsec = (respawn_timer + 59) / 60;
+draw_panel(115, 36, 250, 36, COL_PANEL2);
+sprintf(buf, "RESPAWN IN %ds | SPECTATING %s", rsec, AT(bots, spec_idx).name);
+draw_text_centered(115, 250, 43, buf, 0xFF3333FF, 1);
+draw_text_centered(115, 250, 57, "L / R: SWITCH ALLY CAMERA", COL_GRAY, 1);
 }
-sceGuFinish(); sceGuSync(0, 0);
+if (paused) {
+draw_panel(160, 75, 160, 120, COL_PANEL);
+draw_text_centered(160, 160, 84, "PAUSED", COL_CREAM, 1);
+draw_tf_button(175, 102, 130, 22, "RESUME", pause_sel == 0, COL_DARK);
+draw_tf_button(175, 130, 130, 22, "CHANGE CLASS", pause_sel == 1, COL_DARK);
+draw_tf_button(175, 158, 130, 22, "MAIN MENU", pause_sel == 2, COL_DARK);
+}
+}
+} else if (state == 0) {
+sceGuClearColor(0xFF2D2B2A);
+sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
+sceGuDisable(GU_DEPTH_TEST);
+draw_text_gu(16, 16, "TEAM FORTRESS 2", COL_CREAM, 2);
+draw_tf_button(268, 10, 124, 24, "FIND A GAME", menu_drawer == 0 && top_sel == 0, COL_GREEN);
+draw_tf_button(400, 10, 66,  24, "QUIT",        menu_drawer == 0 && top_sel == 1, COL_DARK);
+draw_panel(16, 54, 210, 120, COL_PANEL);
+draw_text_gu(26, 66, "LATEST UPDATE", COL_CREAM, 1);
+draw_text_gu(26, 88,  "- Casual 5v5 + Smart Bot AI", COL_GRAY, 1);
+draw_text_gu(26, 106, "- Visible Bullets & Pyro Fire", COL_GRAY, 1);
+draw_text_gu(26, 124, "- 2Fort & Doublecross Skybox", COL_GRAY, 1);
+draw_text_gu(26, 142, "- Class Switch Keeps Score", COL_GRAY, 1);
+if (menu_drawer == 1) {
+draw_panel(242, 54, 224, 150, COL_PANEL2);
+draw_text_centered(242, 224, 68, "SELECT GAME MODE", COL_CREAM, 1);
+draw_tf_button(256, 106, 196, 36, "CASUAL (5V5)", 1, COL_ORANGE);
+} else if (menu_drawer == 2) {
+draw_panel(242, 54, 224, 192, COL_PANEL2);
+draw_text_centered(242, 224, 66, "SELECT MAP", COL_CREAM, 1);
+draw_tf_button(256, 90,  196, 30, "CTF_TURBINE",     menu_sel == 0, COL_DARK);
+draw_tf_button(256, 128, 196, 30, "CTF_2FORT",       menu_sel == 1, COL_DARK);
+draw_tf_button(256, 166, 196, 30, "CTF_DOUBLECROSS", menu_sel == 2, COL_DARK);
+draw_tf_button(256, 206, 196, 28, "START SEARCH",    1, COL_GREEN);
+}
+if (quit_confirm) {
+draw_panel(115, 82, 250, 108, 0xF5252220);
+draw_text_centered(115, 250, 106, "QUIT TEAM FORTRESS 2?", COL_CREAM, 1);
+draw_tf_button(135, 148, 95, 24, "YES", menu_sel == 0, COL_DARK);
+draw_tf_button(250, 148, 95, 24, "NO",  menu_sel == 1, COL_DARK);
+}
+draw_text_gu(16, 254, "X: Select", COL_GRAY, 1);
+} else if (state == 1) {
+sceGuClearColor(0xFF221E1B);
+sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
+sceGuDisable(GU_DEPTH_TEST);
+const char* mname = (current_map == 0) ? "CTF_TURBINE" : ((current_map == 1) ? "CTF_2FORT" : "CTF_DOUBLECROSS");
+draw_panel(16, 12, 448, 52, COL_PANEL);
+draw_text_gu(28, 22, "JOINING 5V5 MATCH...", COL_GRAY, 1);
+draw_text_gu(28, 40, mname, COL_CREAM, 1);
+draw_panel(16, 72, 448, 188, COL_PANEL);
+draw_text_gu(28, 82, "CLASS PLAYTIME", COL_CREAM, 1);
+int max_s = 1;
+for (int i = 1; i <= 9; i++) if (AT(class_play_sec, i) > max_s) max_s = AT(class_play_sec, i);
+for (int i = 1; i <= 9; i++) {
+int y_row = 100 + (i - 1) * 16;
+int m = AT(class_play_sec, i) / 60, s = AT(class_play_sec, i) % 60;
+sprintf(buf, "%02d:%02d", m, s);
+draw_text_gu(28, y_row + 2, buf, COL_WHITE, 1);
+int bw = (AT(class_play_sec, i) * 260) / max_s;
+if (bw > 0) draw_rect(72, y_row, bw, 11, (i % 2 == 1) ? 0xFF4C8CE0 : 0xFF66A4F0);
+draw_text_gu(78 + bw, y_row + 2, get_class_short(i), COL_CREAM, 1);
+}
+int prog = ((150 - load_timer) * 180) / 150;
+draw_text_gu(272, 22, "LOADING MAP...", COL_CREAM, 1);
+draw_rect(272, 40, 180, 10, COL_DARK);
+draw_rect(272, 40, prog, 10, COL_GREEN);
+} else if (state == 2) {
+sceGuClearColor(0xFF282420);
+sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
+sceGuDisable(GU_DEPTH_TEST);
+draw_panel(22, 14, 436, 244, COL_PANEL2);
+draw_text_centered(22, 436, 24, "CHOOSE A TEAM", COL_CREAM, 1);
+for (int d = 0; d < 3; d++) {
+int dx = 46 + d * 134;
+int sel = (door_sel == d);
+unsigned int dc = (d == 0) ? 0xFF45423E : ((d == 1) ? 0xFF9C5E2E : 0xFF32329C);
+const char* dtitle = (d == 0) ? "RANDOM" : ((d == 1) ? "BLU" : "RED");
+draw_rect(dx, 48, 118, 180, dc);
+draw_rect(dx + 14, 64, 90, 56, 0x55181818);
+draw_rect(dx + 96, 142, 10, 16, 0xFFBBBBBB);
+draw_box_outline(dx - 2, 46, 122, 184, sel ? COL_ORANGE : COL_BORDER);
+if (sel) draw_box_outline(dx - 3, 45, 124, 186, COL_WHITE);
+draw_text_centered(dx, 118, 88, dtitle, COL_WHITE, 1);
+}
+draw_text_centered(22, 436, 240, "LEFT/RIGHT: Door   X: Enter", COL_GRAY, 1);
+} else if (state == 3) {
+sceGuClearColor(0xFF282420);
+sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
+sceGuDisable(GU_DEPTH_TEST);
+draw_panel(12, 8, 456, 256, COL_PANEL2);
+draw_text_centered(20,  142, 14, "OFFENSE", COL_GRAY, 1);
+draw_text_centered(167, 142, 14, "DEFENSE", COL_GRAY, 1);
+draw_text_centered(314, 142, 14, "SUPPORT", COL_GRAY, 1);
+for (int i = 1; i <= 9; i++) {
+int bx = 20 + (i - 1) * 49;
+draw_rect(bx, 28, 44, 24, (char_sel == i) ? COL_ORANGE : COL_DARK);
+draw_box_outline(bx, 28, 44, 24, (char_sel == i) ? COL_WHITE : COL_BORDER);
+sprintf(buf, "%d", i);
+draw_text_centered(bx, 44, 36, buf, COL_WHITE, 1);
+}
+draw_panel(210, 72, 244, 138, COL_BOARD);
+draw_box_outline(210, 72, 244, 138, 0xFF7A6A58);
+draw_text_gu(224, 84, get_class_name(char_sel), COL_ORANGE, 1);
+sprintf(buf, "HP: %d", get_class_hp(char_sel));
+draw_text_gu(224, 106, buf, COL_WHITE, 1);
+draw_text_gu(224, 130, get_class_tip(char_sel), COL_CREAM, 1);
+draw_text_gu(224, 162, "Stick: Look | [] O A X: Move", COL_GRAY, 1);
+draw_text_gu(224, 180, "Up: Jump | Down: Crouch | L/R", COL_GRAY, 1);
+draw_tf_button(318, 224, 136, 26, "DEPLOY (X)", 1, COL_GREEN);
+sceGuEnable(GU_DEPTH_TEST);
+sceGuClearDepth(0);
+sceGuClear(GU_DEPTH_BUFFER_BIT);
+sceGumMatrixMode(GU_PROJECTION); sceGumLoadIdentity();
+sceGumPerspective(50.0f, 480.0f / 272.0f, 0.05f, 20.0f);
+sceGumMatrixMode(GU_VIEW); sceGumLoadIdentity();
+sceGumMatrixMode(GU_MODEL); sceGumLoadIdentity();
+ScePspFVector3 cp = { -0.95f, -0.95f, -3.1f };
+sceGumTranslate(&cp);
+sceGumRotateY(intel_rot * 0.5f);
+intel_rot += 0.03f;
+draw_character_model(char_sel, team, 0, 0.0f, 1);
+sceGuDisable(GU_DEPTH_TEST);
+}
+sceGuFinish();
+sceGuSync(0, 0);
 sceDisplayWaitVblankStart();
 sceGuSwapBuffers();
 }
-sceGuTerm(); sceKernelExitGame();
 return 0;
 }
