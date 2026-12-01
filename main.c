@@ -508,9 +508,9 @@ else if (cls == 6) draw_3d_box(0, 1.72f, 0, 0.35f, 0.14f, 0.36f, 0xFF22BBEE, 0xF
 else if (cls == 7) { draw_3d_box(-0.07f, 1.58f, 0.16f, 0.09f, 0.06f, 0.03f, white, met); draw_3d_box(0.07f, 1.58f, 0.16f, 0.09f, 0.06f, 0.03f, white, met); }
 else if (cls == 8) draw_3d_box(0, 1.72f, 0.02f, 0.42f, 0.06f, 0.42f, 0xFF445566, 0xFF334455);
 else if (cls == 9) draw_3d_box(0, 1.56f, 0.01f, 0.31f, 0.33f, 0.31f, suit_d, suit_d);
-sceGumPushMatrix(); ScePspFVector3 a1 = { -(bw0.5f+0.11f), 1.32f, 0 }; sceGumTranslate(&a1); sceGumRotateX(-sw * 0.7f);
+sceGumPushMatrix(); ScePspFVector3 a1 = { -(bw * 0.5f + 0.11f), 1.32f, 0 }; sceGumTranslate(&a1); sceGumRotateX(-sw * 0.7f);
 draw_3d_box(0, -0.24f, 0, 0.16f, 0.48f, 0.16f, suit, suit_d); draw_3d_box(0, -0.50f, 0, 0.15f, 0.13f, 0.15f, (cls==3||cls==6||cls==9)?dark:skin, skin); sceGumPopMatrix();
-sceGumPushMatrix(); ScePspFVector3 a2 = { (bw0.5f+0.11f), 1.32f, 0.08f }; sceGumTranslate(&a2); sceGumRotateX(-0.9f);
+sceGumPushMatrix(); ScePspFVector3 a2 = { (bw * 0.5f + 0.11f), 1.32f, 0.08f }; sceGumTranslate(&a2); sceGumRotateX(-0.9f);
 draw_3d_box(0, -0.22f, 0, 0.16f, 0.46f, 0.16f, suit, suit_d); draw_3d_box(0, -0.46f, 0, 0.15f, 0.13f, 0.15f, (cls==3||cls==6||cls==9)?dark:skin, skin); sceGumPopMatrix();
 }
 sceGumPushMatrix();
