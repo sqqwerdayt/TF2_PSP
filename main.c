@@ -1592,6 +1592,11 @@ bot->hp = bot->max_hp; bot->ammo = bot->max_ammo; bot->burn_timer = 0;
 int target_kind = 0; / 1=игрок, 2=вражеский бот, 3=турель */
 int target_idx = -1;
 float etx = 0.0f, ety = 0.0f, etz = 0.0f;
+                    int target_kind = 0;
+                    int target_idx = -1;
+                    float etx = 0.0f, ety = 0.0f, etz = 0.0f;
+                    float best_ed = 34.0f;
+    
 float best_ed = 34.0f;
 if (bot->team != team && respawn_timer == 0 && !cloak_active) {
 float dp = dist_2d(px - bot->x, pz - bot->z);
