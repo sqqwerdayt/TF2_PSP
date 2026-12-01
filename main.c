@@ -881,7 +881,7 @@ recoil = 1.0f;
 fire_cd = (player_class == 2) ? 3 : ((player_class == 4) ? 5 : ((player_class == 1 || player_class == 6) ? 24 : 32));
 if (player_class == 5 || player_class == 3) {
 for (int r = 0; r < 8; r++) if (!rockets[r].active) {
-rockets[r] = (Rocket){ px + fx0.6f, py + 1.35f, pz + fz0.6f, fx*0.48f, sinf(pitch)0.48f, fz0.48f, 1, team };
+rockets[r] = (Rocket){ px + fx * 0.6f, py + 1.35f, pz + fz * 0.6f, fx * 0.48f, sinf(pitch) * 0.48f, fz * 0.48f, 1, team };
 break;
 }
 } else if (!bots[1].dead_timer) {
