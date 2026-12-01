@@ -1,11 +1,8 @@
 #include <pspkernel.h>
 #include <pspdisplay.h>
-#include <pspdebug.h>
 #include <pspgu.h>
 #include <pspgum.h>
 #include <pspctrl.h>
-#include <pspaudio.h>
-#include <pspiofilemgr.h>
 #include <stdlib.h>
 #include <malloc.h>
 #include <string.h>
@@ -68,68 +65,6 @@ float gate_blu_x = -5.0f, gate_blu_z = -28.0f;
 float gate_red_x = 5.0f, gate_red_z = 28.0f;
 float intel_blu_x = 8.0f, intel_blu_y = 1.18f, intel_blu_z = -38.0f;
 float intel_red_x = -8.0f, intel_red_y = 1.18f, intel_red_z = 38.0f;
-
-volatile int bgm_play = 0;
-volatile int bgm_quit = 0;
-
-int bgm_stream_thread(SceSize args, void* argp) {
-    int ch = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, 1024, PSP_AUDIO_FORMAT_STEREO);
-    short* out_buf = (short*)memalign(64, 1024 * 4);
-    short* read_buf = (short*)memalign(64, 1024 * 4);
-    unsigned char* hdr = (unsigned char*)malloc(64);
-    memset(out_buf, 0, 1024 * 4);
-
-    SceUID fd = sceIoOpen("music.wav", PSP_O_RDONLY, 0777);
-    if (fd < 0) fd = sceIoOpen("class.wav", PSP_O_RDONLY, 0777);
-    if (fd < 0) fd = sceIoOpen("theme.wav", PSP_O_RDONLY, 0777);
-
-    int wav_ch = 2, data_start = 44, data_size = 0, read_pos = 0;
-    if (fd >= 0) {
-        int n = sceIoRead(fd, hdr, 64);
-        int file_sz = sceIoLseek32(fd, 0, PSP_SEEK_END);
-        if (n >= 44) {
-            wav_ch = *(short*)(hdr + 22);
-            if (wav_ch != 1 && wav_ch != 2) wav_ch = 2;
-        }
-        data_start = 44;
-        data_size = file_sz - 44;
-        sceIoLseek32(fd, data_start, PSP_SEEK_SET);
-    }
-    free(hdr);
-
-    while (!bgm_quit) {
-        if (bgm_play && fd >= 0 && data_size > 4096) {
-            int req = 1024 * 2 * wav_ch;
-            if (read_pos + req > data_size) {
-                sceIoLseek32(fd, data_start, PSP_SEEK_SET);
-                read_pos = 0;
-            }
-            int got = sceIoRead(fd, read_buf, req);
-            read_pos += got;
-            if (got < req) {
-                memset(out_buf, 0, 1024 * 4);
-                sceIoLseek32(fd, data_start, PSP_SEEK_SET);
-                read_pos = 0;
-            } else if (wav_ch == 2) {
-                memcpy(out_buf, read_buf, 1024 * 4);
-            } else {
-                for (int i = 0; i < 1024; i++) {
-                    AT(out_buf, i * 2) = AT(read_buf, i);
-                    AT(out_buf, i * 2 + 1) = AT(read_buf, i);
-                }
-            }
-            sceAudioOutputPannedBlocking(ch, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX, out_buf);
-        } else {
-            memset(out_buf, 0, 1024 * 4);
-            sceAudioOutputPannedBlocking(ch, 0, 0, out_buf);
-        }
-    }
-    if (fd >= 0) sceIoClose(fd);
-    sceAudioChRelease(ch);
-    free(out_buf);
-    free(read_buf);
-    return 0;
-}
 
 void add_box(float x, float y, float z, float sx, float sy, float sz, unsigned int ct, unsigned int cs, int gate_team) {
     if (map_count >= 150 || !map_boxes) return;
@@ -231,42 +166,45 @@ void build_2fort_map() {
     gate_blu_x = -5.5f;   gate_blu_z = -25.5f;
     gate_red_x = 5.5f;    gate_red_z = 25.5f;
     intel_blu_x = 8.0f;   intel_blu_y = 1.18f;  intel_blu_z = -38.0f;
-intel_red_x = -8.0f;  intel_red_y = 1.18f;  intel_red_z = 38.0f;
-add_box(0, -1.5f, 0, 32, 1, 20, water, water, 0);
-add_box(-16.5f, 4.0f, 0, 1, 12, 20, dirt, dirt, 0);
-add_box(16.5f, 4.0f, 0, 1, 12, 20, dirt, dirt, 0);
-for (int s = 0; s < 4; s++) {
-add_box(-11.0f, -0.85f + s * 0.25f, -7.0f - s * 0.7f, 4.0f, 0.3f, 0.8f, conc, conc, 0);
-add_box(11.0f, -0.85f + s * 0.25f, 7.0f + s * 0.7f, 4.0f, 0.3f, 0.8f, conc, conc, 0);
-}
-add_box(0, -0.2f, 0, 6.4f, 0.4f, 20.0f, wood_t, wood_s, 0);
-add_box(0, 3.2f, 0, 7.0f, 0.4f, 20.0f, wood_t, wood_s, 0);
-add_box(-3.0f, 1.5f, -6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
-add_box(-3.0f, 1.5f, 6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
-add_box(3.0f, 1.5f, -6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
-add_box(3.0f, 1.5f, 6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
-add_box(0, -0.5f, -27, 32, 1, 34, conc, blu_w, 0);
-add_box(-16.5f, 4.5f, -27, 1, 11, 34, blu_w, blu_w, 0);
-add_box(16.5f, 4.5f, -27, 1, 11, 34, blu_w, blu_w, 0);
-add_box(0, 4.5f, -44.5f, 32, 11, 1, blu_w, blu_w, 0);
-add_box(-9.5f, 2.0f, -10.5f, 13, 4, 1, blu_w, blu_w, 0);
-add_box(9.5f, 2.0f, -10.5f, 13, 4, 1, blu_w, blu_w, 0);
-add_box(0, 3.2f, -12.5f, 32, 0.4f, 4.5f, wood_t, blu_w, 0);
-add_box(-8.0f, 3.9f, -10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
-add_box(8.0f, 3.9f, -10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
-for (int s = 0; s < 8; s++) add_box(12.5f, 0.2f + s * 0.4f, -21.0f + s * 0.7f, 4.0f, 0.4f, 0.8f, wood_t, wood_s, 0);
-add_box(-11.0f, 4.0f, -20.0f, 12, 8, 1, blu_w, blu_w, 0);
-add_box(-11.0f, 4.0f, -31.0f, 12, 8, 1, blu_w, blu_w, 0);
-add_box(-11.0f, 8.2f, -25.5f, 12, 0.6f, 12, wood_t, wood_s, 0);
-add_box(-5.5f, 4.0f, -22.0f, 1, 8, 4, blu_w, blu_w, 0);
-add_box(-5.5f, 6.2f, -25.5f, 1, 3.6f, 3, blu_w, blu_w, 0);
-add_box(-5.5f, 4.0f, -29.0f, 1, 8, 4, blu_w, blu_w, 0);
-add_box(-5.5f, 2.2f, -25.5f, 0.6f, 4.4f, 3.0f, gate_b, gate_b, 1);
-add_box(7.0f, 4.0f, -31.0f, 14, 8, 1, blu_w, blu_w, 0);
-add_box(8.0f, 0.5f, -38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
-add_box(8.0f, 0.02f, -38.0f, 5.2f, 0.04f, 3.8f, COL_BLU, COL_DARK, 0);
-add_box(0, -0.5f, 27, 32, 1, 34, conc, red_w, 0);
-add_box(-16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
+    intel_red_x = -8.0f;  intel_red_y = 1.18f;  intel_red_z = 38.0f;
+
+    add_box(0, -1.5f, 0, 32, 1, 20, water, water, 0);
+    add_box(-16.5f, 4.0f, 0, 1, 12, 20, dirt, dirt, 0);
+    add_box(16.5f, 4.0f, 0, 1, 12, 20, dirt, dirt, 0);
+    for (int s = 0; s < 4; s++) {
+        add_box(-11.0f, -0.85f + s * 0.25f, -7.0f - s * 0.7f, 4.0f, 0.3f, 0.8f, conc, conc, 0);
+        add_box(11.0f, -0.85f + s * 0.25f, 7.0f + s * 0.7f, 4.0f, 0.3f, 0.8f, conc, conc, 0);
+    }
+    add_box(0, -0.2f, 0, 6.4f, 0.4f, 20.0f, wood_t, wood_s, 0);
+    add_box(0, 3.2f, 0, 7.0f, 0.4f, 20.0f, wood_t, wood_s, 0);
+    add_box(-3.0f, 1.5f, -6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
+    add_box(-3.0f, 1.5f, 6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
+    add_box(3.0f, 1.5f, -6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
+    add_box(3.0f, 1.5f, 6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
+
+    add_box(0, -0.5f, -27, 32, 1, 34, conc, blu_w, 0);
+    add_box(-16.5f, 4.5f, -27, 1, 11, 34, blu_w, blu_w, 0);
+    add_box(16.5f, 4.5f, -27, 1, 11, 34, blu_w, blu_w, 0);
+    add_box(0, 4.5f, -44.5f, 32, 11, 1, blu_w, blu_w, 0);
+    add_box(-9.5f, 2.0f, -10.5f, 13, 4, 1, blu_w, blu_w, 0);
+    add_box(9.5f, 2.0f, -10.5f, 13, 4, 1, blu_w, blu_w, 0);
+    add_box(0, 3.2f, -12.5f, 32, 0.4f, 4.5f, wood_t, blu_w, 0);
+    add_box(-8.0f, 3.9f, -10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
+    add_box(8.0f, 3.9f, -10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
+    for (int s = 0; s < 8; s++) add_box(12.5f, 0.2f + s * 0.4f, -21.0f + s * 0.7f, 4.0f, 0.4f, 0.8f, wood_t, wood_s, 0);
+    add_box(-11.0f, 4.0f, -20.0f, 12, 8, 1, blu_w, blu_w, 0);
+    add_box(-11.0f, 4.0f, -31.0f, 12, 8, 1, blu_w, blu_w, 0);
+    add_box(-11.0f, 8.2f, -25.5f, 12, 0.6f, 12, wood_t, wood_s, 0);
+    add_box(-5.5f, 4.0f, -22.0f, 1, 8, 4, blu_w, blu_w, 0);
+    add_box(-5.5f, 6.2f, -25.5f, 1, 3.6f, 3, blu_w, blu_w, 0);
+    add_box(-5.5f, 4.0f, -29.0f, 1, 8, 4, blu_w, blu_w, 0);
+    add_box(-5.5f, 2.2f, -25.5f, 0.6f, 4.4f, 3.0f, gate_b, gate_b, 1);
+    add_box(7.0f, 4.0f, -31.0f, 14, 8, 1, blu_w, blu_w, 0);
+    add_box(8.0f, 0.5f, -38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
+    add_box(8.0f, 0.02f, -38.0f, 5.2f, 0.04f, 3.8f, COL_BLU, COL_DARK, 0);
+
+    add_box(0, -0.5f, 27, 32, 1, 34, conc, red_w, 0);
+    add_box(-16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
 add_box(16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
 add_box(0, 4.5f, 44.5f, 32, 11, 1, red_w, red_w, 0);
 add_box(-9.5f, 2.0f, 10.5f, 13, 4, 1, red_w, red_w, 0);
@@ -367,6 +305,7 @@ else if (m == 1) build_2fort_map();
 else build_doublecross_map();
 }
 void draw_rect(int x, int y, int w, int h, unsigned int color) {
+    if (w <= 0 || h <= 0) return;
     ColorVertex* v = (ColorVertex*)sceGuGetMemory(2 * sizeof(ColorVertex));
     v->color = color; v->x = x; v->y = y; v->z = 0;
     (v + 1)->color = color; (v + 1)->x = x + w; (v + 1)->y = y + h; (v + 1)->z = 0;
@@ -384,16 +323,90 @@ void draw_panel(int x, int y, int w, int h, unsigned int bg) {
     draw_box_outline(x, y, w, h, COL_BORDER);
 }
 
-void draw_text_line(int x, int y, const char* text, unsigned int color) {
-    pspDebugScreenSetXY(x / 8, y / 8);
-    pspDebugScreenSetTextColor(color);
-    pspDebugScreenPuts(text);
+void get_glyph_rows(char c, unsigned char* r0, unsigned char* r1, unsigned char* r2, unsigned char* r3, unsigned char* r4, unsigned char* r5, unsigned char* r6) {
+    if (c >= 'a' && c <= 'z') c -= 32;
+    *r0=0; *r1=0; *r2=0; *r3=0; *r4=0; *r5=0; *r6=0;
+    if (c=='A') { *r0=0x0E;*r1=0x11;*r2=0x11;*r3=0x1F;*r4=0x11;*r5=0x11;*r6=0x11; }
+    else if (c=='B') { *r0=0x1E;*r1=0x11;*r2=0x11;*r3=0x1E;*r4=0x11;*r5=0x11;*r6=0x1E; }
+    else if (c=='C') { *r0=0x0E;*r1=0x11;*r2=0x10;*r3=0x10;*r4=0x10;*r5=0x11;*r6=0x0E; }
+    else if (c=='D') { *r0=0x1C;*r1=0x12;*r2=0x11;*r3=0x11;*r4=0x11;*r5=0x12;*r6=0x1C; }
+    else if (c=='E') { *r0=0x1F;*r1=0x10;*r2=0x10;*r3=0x1E;*r4=0x10;*r5=0x10;*r6=0x1F; }
+    else if (c=='F') { *r0=0x1F;*r1=0x10;*r2=0x10;*r3=0x1E;*r4=0x10;*r5=0x10;*r6=0x10; }
+    else if (c=='G') { *r0=0x0E;*r1=0x11;*r2=0x10;*r3=0x17;*r4=0x11;*r5=0x11;*r6=0x0F; }
+    else if (c=='H') { *r0=0x11;*r1=0x11;*r2=0x11;*r3=0x1F;*r4=0x11;*r5=0x11;*r6=0x11; }
+    else if (c=='I') { *r0=0x0E;*r1=0x04;*r2=0x04;*r3=0x04;*r4=0x04;*r5=0x04;*r6=0x0E; }
+    else if (c=='J') { *r0=0x07;*r1=0x02;*r2=0x02;*r3=0x02;*r4=0x12;*r5=0x12;*r6=0x0C; }
+    else if (c=='K') { *r0=0x11;*r1=0x12;*r2=0x14;*r3=0x18;*r4=0x14;*r5=0x12;*r6=0x11; }
+    else if (c=='L') { *r0=0x10;*r1=0x10;*r2=0x10;*r3=0x10;*r4=0x10;*r5=0x10;*r6=0x1F; }
+    else if (c=='M') { *r0=0x11;*r1=0x1B;*r2=0x15;*r3=0x15;*r4=0x11;*r5=0x11;*r6=0x11; }
+    else if (c=='N') { *r0=0x11;*r1=0x19;*r2=0x15;*r3=0x13;*r4=0x11;*r5=0x11;*r6=0x11; }
+    else if (c=='O') { *r0=0x0E;*r1=0x11;*r2=0x11;*r3=0x11;*r4=0x11;*r5=0x11;*r6=0x0E; }
+    else if (c=='P') { *r0=0x1E;*r1=0x11;*r2=0x11;*r3=0x1E;*r4=0x10;*r5=0x10;*r6=0x10; }
+    else if (c=='Q') { *r0=0x0E;*r1=0x11;*r2=0x11;*r3=0x11;*r4=0x15;*r5=0x12;*r6=0x0D; }
+    else if (c=='R') { *r0=0x1E;*r1=0x11;*r2=0x11;*r3=0x1E;*r4=0x14;*r5=0x12;*r6=0x11; }
+    else if (c=='S') { *r0=0x0F;*r1=0x10;*r2=0x10;*r3=0x0E;*r4=0x01;*r5=0x01;*r6=0x1E; }
+    else if (c=='T') { *r0=0x1F;*r1=0x04;*r2=0x04;*r3=0x04;*r4=0x04;*r5=0x04;*r6=0x04; }
+    else if (c=='U') { *r0=0x11;*r1=0x11;*r2=0x11;*r3=0x11;*r4=0x11;*r5=0x11;*r6=0x0E; }
+    else if (c=='V') { *r0=0x11;*r1=0x11;*r2=0x11;*r3=0x11;*r4=0x11;*r5=0x0A;*r6=0x04; }
+    else if (c=='W') { *r0=0x11;*r1=0x11;*r2=0x11;*r3=0x15;*r4=0x15;*r5=0x15;*r6=0x0A; }
+    else if (c=='X') { *r0=0x11;*r1=0x11;*r2=0x0A;*r3=0x04;*r4=0x0A;*r5=0x11;*r6=0x11; }
+    else if (c=='Y') { *r0=0x11;*r1=0x11;*r2=0x0A;*r3=0x04;*r4=0x04;*r5=0x04;*r6=0x04; }
+    else if (c=='Z') { *r0=0x1F;*r1=0x01;*r2=0x02;*r3=0x04;*r4=0x08;*r5=0x10;*r6=0x1F; }
+    else if (c=='0') { *r0=0x0E;*r1=0x11;*r2=0x13;*r3=0x15;*r4=0x19;*r5=0x11;*r6=0x0E; }
+    else if (c=='1') { *r0=0x04;*r1=0x0C;*r2=0x04;*r3=0x04;*r4=0x04;*r5=0x04;*r6=0x0E; }
+    else if (c=='2') { *r0=0x0E;*r1=0x11;*r2=0x01;*r3=0x02;*r4=0x04;*r5=0x08;*r6=0x1F; }
+    else if (c=='3') { *r0=0x1E;*r1=0x01;*r2=0x01;*r3=0x0E;*r4=0x01;*r5=0x01;*r6=0x1E; }
+    else if (c=='4') { *r0=0x02;*r1=0x06;*r2=0x0A;*r3=0x12;*r4=0x1F;*r5=0x02;*r6=0x02; }
+    else if (c=='5') { *r0=0x1F;*r1=0x10;*r2=0x1E;*r3=0x01;*r4=0x01;*r5=0x11;*r6=0x0E; }
+    else if (c=='6') { *r0=0x06;*r1=0x08;*r2=0x10;*r3=0x1E;*r4=0x11;*r5=0x11;*r6=0x0E; }
+    else if (c=='7') { *r0=0x1F;*r1=0x01;*r2=0x02;*r3=0x04;*r4=0x08;*r5=0x08;*r6=0x08; }
+    else if (c=='8') { *r0=0x0E;*r1=0x11;*r2=0x11;*r3=0x0E;*r4=0x11;*r5=0x11;*r6=0x0E; }
+    else if (c=='9') { *r0=0x0E;*r1=0x11;*r2=0x11;*r3=0x0F;*r4=0x01;*r5=0x02;*r6=0x0C; }
+    else if (c==':') { *r1=0x04;*r2=0x04;*r4=0x04;*r5=0x04; }
+    else if (c=='.') { *r5=0x04;*r6=0x04; }
+    else if (c==',') { *r4=0x04;*r5=0x04;*r6=0x08; }
+    else if (c=='-') { *r3=0x1F; }
+    else if (c=='_') { *r6=0x1F; }
+    else if (c=='/') { *r0=0x01;*r1=0x02;*r2=0x04;*r3=0x04;*r4=0x08;*r5=0x10; }
+    else if (c=='!') { *r0=0x04;*r1=0x04;*r2=0x04;*r3=0x04;*r4=0x04;*r6=0x04; }
+    else if (c=='?') { *r0=0x0E;*r1=0x11;*r2=0x02;*r3=0x04;*r4=0x04;*r6=0x04; }
+    else if (c=='%') { *r0=0x19;*r1=0x1A;*r2=0x02;*r3=0x04;*r4=0x08;*r5=0x0B;*r6=0x13; }
+    else if (c=='(') { *r0=0x02;*r1=0x04;*r2=0x08;*r3=0x08;*r4=0x08;*r5=0x04;*r6=0x02; }
+    else if (c==')') { *r0=0x08;*r1=0x04;*r2=0x02;*r3=0x02;*r4=0x02;*r5=0x04;*r6=0x08; }
+    else if (c=='|') { *r0=0x04;*r1=0x04;*r2=0x04;*r3=0x04;*r4=0x04;*r5=0x04;*r6=0x04; }
+    else if (c=='+') { *r1=0x04;*r2=0x04;*r3=0x1F;*r4=0x04;*r5=0x04; }
+}
+
+void draw_text_gu(int x, int y, const char* text, unsigned int color, int scale) {
+    if (!text) return;
+    int cx = x;
+    for (int i = 0; *(text + i) != 0; i++) {
+        char ch = *(text + i);
+        if (ch != ' ') {
+            unsigned char r0, r1, r2, r3, r4, r5, r6;
+            get_glyph_rows(ch, &r0, &r1, &r2, &r3, &r4, &r5, &r6);
+            for (int row = 0; row < 7; row++) {
+                unsigned char bits = (row==0)?r0:((row==1)?r1:((row==2)?r2:((row==3)?r3:((row==4)?r4:((row==5)?r5:r6)))));
+                for (int col = 0; col < 5; col++) {
+                    if (bits & (1 << (4 - col))) {
+                        draw_rect(cx + col * scale, y + row * scale, scale, scale, color);
+                    }
+                }
+            }
+        }
+        cx += 6 * scale;
+    }
+}
+
+void draw_text_centered(int x, int w, int y, const char* text, unsigned int color, int scale) {
+    int tw = (int)strlen(text) * 6 * scale - scale;
+    draw_text_gu(x + (w - tw) / 2, y, text, color, scale);
 }
 
 void draw_tf_button(int x, int y, int w, int h, const char* label, int selected, unsigned int base_col) {
     draw_rect(x, y, w, h, selected ? COL_ORANGE : base_col);
     draw_box_outline(x, y, w, h, selected ? COL_WHITE : COL_BORDER);
-    draw_text_line(x + (w - (int)strlen(label) * 8) / 2, y + (h - 8) / 2, label, COL_WHITE);
+    draw_text_centered(x, w, y + (h - 7) / 2, label, COL_WHITE, 1);
 }
 
 void set_v3d(Vertex3D* v, int idx, unsigned int col, float x, float y, float z) {
@@ -455,68 +468,62 @@ void draw_sentry(float x, float y, float z, int team, float yaw, int fire_flash,
     draw_3d_box(0, 0.68f, 0, 0.46f, 0.38f, 0.56f, c1, c2);
     draw_3d_box(0, 0.72f, 0.36f, 0.16f, 0.16f, 0.45f, dark, dark);
     draw_3d_box(0.18f, 0.85f, 0.25f, 0.10f, 0.10f, 0.10f, 0xFF2222FF, 0xFF1111AA);
-    if (fire_flash > 0 && !ghost) draw_3d_box(0, 0.72f, 0.65f, 0.24f, 0.24f, 0.24f, 0xFF44EEFF, 0xFF1188FF);
-    sceGumPopMatrix();
+if (fire_flash > 0 && !ghost) draw_3d_box(0, 0.72f, 0.65f, 0.24f, 0.24f, 0.24f, 0xFF44EEFF, 0xFF1188FF);
+sceGumPopMatrix();
 }
-
 void draw_character_model(int cls, int team, int uber, float walk_phase, int third_person) {
-    unsigned int suit = (team == 1) ? 0xFFE08030 : 0xFF3535E0;
-    unsigned int suit_d = (team == 1) ? 0xFFA05015 : 0xFF1818A0;
-    unsigned int pants = (team == 1) ? 0xFF604838 : 0xFF383858;
-    unsigned int skin = 0xFF8AA8D8;
-    unsigned int vest = 0xFF484440, met = 0xFF45484E, dark = 0xFF22252A, white = 0xFFEEEEEE;
-    if (uber > 0) {
-        suit = (team == 1) ? 0xFFFFCC66 : 0xFF6666FF;
-        suit_d = (team == 1) ? 0xFFFF9922 : 0xFF2222FF;
-        skin = (team == 1) ? 0xFFFFDD88 : 0xFF8888FF;
-        pants = suit_d; vest = suit;
-    }
-    float sw = sinf(walk_phase) * 0.38f;
-    float bw = (cls == 5) ? 0.68f : ((cls == 1 || cls == 8) ? 0.46f : 0.56f);
-    float bh = (cls == 5) ? 0.78f : 0.72f;
-
-    if (third_person) {
-        sceGumPushMatrix(); ScePspFVector3 p1 = { -0.15f, 0.68f, 0 }; sceGumTranslate(&p1); sceGumRotateX(sw);
-        draw_3d_box(0, -0.32f, 0, 0.19f, 0.56f, 0.21f, pants, pants);
-        draw_3d_box(0, -0.62f, 0.04f, 0.20f, 0.14f, 0.28f, dark, dark); sceGumPopMatrix();
-        sceGumPushMatrix(); ScePspFVector3 p2 = { 0.15f, 0.68f, 0 }; sceGumTranslate(&p2); sceGumRotateX(-sw);
-        draw_3d_box(0, -0.32f, 0, 0.19f, 0.56f, 0.21f, pants, pants);
-        draw_3d_box(0, -0.62f, 0.04f, 0.20f, 0.14f, 0.28f, dark, dark); sceGumPopMatrix();
-
-        draw_3d_box(0, 1.04f, 0, bw, bh, 0.34f, suit, suit_d);
-        if (cls == 2 || cls == 5) draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.52f, 0.36f, vest, vest);
-        if (cls == 6) draw_3d_box(0, 1.02f, 0.02f, bw + 0.02f, 0.56f, 0.36f, 0xFF355880, 0xFF254060);
-        if (cls == 7) draw_3d_box(0, 0.96f, 0, bw + 0.03f, 0.78f, 0.36f, white, 0xFFCCCCCC);
-        if (cls == 8) draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.54f, 0.36f, 0xFF3C4C5C, 0xFF283440);
-        if (cls == 9) draw_3d_box(0, 1.18f, 0.17f, 0.16f, 0.24f, 0.04f, white, suit_d);
-
-        draw_3d_box(0, 1.56f, 0, 0.30f, 0.32f, 0.30f, (cls == 3) ? 0xFF28282C : skin, (cls == 3) ? 0xFF1A1A1E : skin);
-        if (cls == 1) { draw_3d_box(0, 1.72f, 0.04f, 0.32f, 0.08f, 0.36f, dark, dark); draw_3d_box(0.18f, 1.58f, 0.05f, 0.05f, 0.16f, 0.16f, 0xFF3399FF, 0xFF2266CC); }
-        else if (cls == 2) draw_3d_box(0, 1.70f, 0, 0.36f, 0.18f, 0.36f, 0xFF425548, 0xFF2F3E34);
-        else if (cls == 3) { draw_3d_box(-0.07f, 1.58f, 0.15f, 0.09f, 0.08f, 0.04f, 0xFF88AAEE, 0xFF4466AA); draw_3d_box(0.07f, 1.58f, 0.15f, 0.09f, 0.08f, 0.04f, 0xFF88AAEE, 0xFF4466AA); }
-        else if (cls == 4) draw_3d_box(0, 1.70f, 0, 0.32f, 0.16f, 0.32f, 0xFF2A2A2E, 0xFF18181C);
-        else if (cls == 6) draw_3d_box(0, 1.72f, 0, 0.35f, 0.14f, 0.36f, 0xFF22BBEE, 0xFF1188CC);
-        else if (cls == 7) { draw_3d_box(-0.07f, 1.58f, 0.16f, 0.09f, 0.06f, 0.03f, white, met); draw_3d_box(0.07f, 1.58f, 0.16f, 0.09f, 0.06f, 0.03f, white, met); }
-        else if (cls == 8) draw_3d_box(0, 1.72f, 0.02f, 0.42f, 0.06f, 0.42f, 0xFF445566, 0xFF334455);
-        else if (cls == 9) draw_3d_box(0, 1.56f, 0.01f, 0.31f, 0.33f, 0.31f, suit_d, suit_d);
-
-        sceGumPushMatrix(); ScePspFVector3 a1 = { -(bw*0.5f+0.11f), 1.32f, 0 }; sceGumTranslate(&a1); sceGumRotateX(-sw * 0.7f);
-        draw_3d_box(0, -0.24f, 0, 0.16f, 0.48f, 0.16f, suit, suit_d); draw_3d_box(0, -0.50f, 0, 0.15f, 0.13f, 0.15f, (cls==3||cls==6||cls==9)?dark:skin, skin); sceGumPopMatrix();
-        sceGumPushMatrix(); ScePspFVector3 a2 = { (bw*0.5f+0.11f), 1.32f, 0.08f }; sceGumTranslate(&a2); sceGumRotateX(-0.9f);
-        draw_3d_box(0, -0.22f, 0, 0.16f, 0.46f, 0.16f, suit, suit_d); draw_3d_box(0, -0.46f, 0, 0.15f, 0.13f, 0.15f, (cls==3||cls==6||cls==9)?dark:skin, skin); sceGumPopMatrix();
-    }
-
-    sceGumPushMatrix();
-    if (third_person) { ScePspFVector3 wp = { bw * 0.5f + 0.12f, 1.08f, 0.42f }; sceGumTranslate(&wp); }
-    if (cls == 1) { draw_3d_box(0, 0.0f, 0.10f, 0.10f, 0.14f, 0.65f, met, dark); draw_3d_box(0, 0.05f, 0.35f, 0.07f, 0.07f, 0.50f, dark, dark); }
-    else if (cls == 2) { draw_3d_box(0, 0.10f, 0.15f, 0.18f, 0.18f, 1.05f, 0xFF3E5240, 0xFF28382A); draw_3d_box(0, 0.10f, 0.72f, 0.21f, 0.21f, 0.14f, dark, dark); }
-    else if (cls == 3) { draw_3d_box(0, 0.0f, 0.15f, 0.14f, 0.16f, 0.85f, met, dark); draw_3d_box(0, 0.02f, 0.62f, 0.07f, 0.07f, 0.32f, 0xFF2288EE, 0xFF1155AA); }
-    else if (cls == 4) { draw_3d_box(0, 0.0f, 0.10f, 0.16f, 0.18f, 0.58f, dark, met); draw_3d_box(0, 0.02f, 0.25f, 0.22f, 0.22f, 0.26f, met, dark); }
-    else if (cls == 5) { draw_3d_box(0, 0.0f, 0.20f, 0.24f, 0.24f, 0.85f, dark, met); draw_3d_box(0, 0.0f, 0.72f, 0.16f, 0.16f, 0.55f, met, dark); }
-    else if (cls == 6) { draw_3d_box(0, 0.0f, 0.10f, 0.10f, 0.14f, 0.65f, met, dark); draw_3d_box(0, 0.05f, 0.35f, 0.07f, 0.07f, 0.50f, dark, dark); }
-    else if (cls == 7) { draw_3d_box(0, 0.0f, 0.10f, 0.18f, 0.18f, 0.68f, white, met); draw_3d_box(0, 0.02f, 0.52f, 0.12f, 0.12f, 0.24f, suit, suit_d); }
-    else if (cls == 8) { draw_3d_box(0, 0.0f, 0.25f, 0.09f, 0.13f, 1.15f, 0xFF3A5272, 0xFF263850); draw_3d_box(0, 0.11f, 0.20f, 0.07f, 0.07f, 0.44f, dark, dark); }
-else if (cls == 9) { draw_3d_box(0, 0.0f, 0.12f, 0.05f, 0.07f, 0.24f, dark, met); draw_3d_box(0, 0.01f, 0.34f, 0.02f, 0.04f, 0.24f, white, met); }
+unsigned int suit = (team == 1) ? 0xFFE08030 : 0xFF3535E0;
+unsigned int suit_d = (team == 1) ? 0xFFA05015 : 0xFF1818A0;
+unsigned int pants = (team == 1) ? 0xFF604838 : 0xFF383858;
+unsigned int skin = 0xFF8AA8D8;
+unsigned int vest = 0xFF484440, met = 0xFF45484E, dark = 0xFF22252A, white = 0xFFEEEEEE;
+if (uber > 0) {
+suit = (team == 1) ? 0xFFFFCC66 : 0xFF6666FF;
+suit_d = (team == 1) ? 0xFFFF9922 : 0xFF2222FF;
+skin = (team == 1) ? 0xFFFFDD88 : 0xFF8888FF;
+pants = suit_d; vest = suit;
+}
+float sw = sinf(walk_phase) * 0.38f;
+float bw = (cls == 5) ? 0.68f : ((cls == 1 || cls == 8) ? 0.46f : 0.56f);
+float bh = (cls == 5) ? 0.78f : 0.72f;
+if (third_person) {
+sceGumPushMatrix(); ScePspFVector3 p1 = { -0.15f, 0.68f, 0 }; sceGumTranslate(&p1); sceGumRotateX(sw);
+draw_3d_box(0, -0.32f, 0, 0.19f, 0.56f, 0.21f, pants, pants);
+draw_3d_box(0, -0.62f, 0.04f, 0.20f, 0.14f, 0.28f, dark, dark); sceGumPopMatrix();
+sceGumPushMatrix(); ScePspFVector3 p2 = { 0.15f, 0.68f, 0 }; sceGumTranslate(&p2); sceGumRotateX(-sw);
+draw_3d_box(0, -0.32f, 0, 0.19f, 0.56f, 0.21f, pants, pants);
+draw_3d_box(0, -0.62f, 0.04f, 0.20f, 0.14f, 0.28f, dark, dark); sceGumPopMatrix();
+draw_3d_box(0, 1.04f, 0, bw, bh, 0.34f, suit, suit_d);
+if (cls == 2 || cls == 5) draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.52f, 0.36f, vest, vest);
+if (cls == 6) draw_3d_box(0, 1.02f, 0.02f, bw + 0.02f, 0.56f, 0.36f, 0xFF355880, 0xFF254060);
+if (cls == 7) draw_3d_box(0, 0.96f, 0, bw + 0.03f, 0.78f, 0.36f, white, 0xFFCCCCCC);
+if (cls == 8) draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.54f, 0.36f, 0xFF3C4C5C, 0xFF283440);
+if (cls == 9) draw_3d_box(0, 1.18f, 0.17f, 0.16f, 0.24f, 0.04f, white, suit_d);
+draw_3d_box(0, 1.56f, 0, 0.30f, 0.32f, 0.30f, (cls == 3) ? 0xFF28282C : skin, (cls == 3) ? 0xFF1A1A1E : skin);
+if (cls == 1) { draw_3d_box(0, 1.72f, 0.04f, 0.32f, 0.08f, 0.36f, dark, dark); draw_3d_box(0.18f, 1.58f, 0.05f, 0.05f, 0.16f, 0.16f, 0xFF3399FF, 0xFF2266CC); }
+else if (cls == 2) draw_3d_box(0, 1.70f, 0, 0.36f, 0.18f, 0.36f, 0xFF425548, 0xFF2F3E34);
+else if (cls == 3) { draw_3d_box(-0.07f, 1.58f, 0.15f, 0.09f, 0.08f, 0.04f, 0xFF88AAEE, 0xFF4466AA); draw_3d_box(0.07f, 1.58f, 0.15f, 0.09f, 0.08f, 0.04f, 0xFF88AAEE, 0xFF4466AA); }
+else if (cls == 4) draw_3d_box(0, 1.70f, 0, 0.32f, 0.16f, 0.32f, 0xFF2A2A2E, 0xFF18181C);
+else if (cls == 6) draw_3d_box(0, 1.72f, 0, 0.35f, 0.14f, 0.36f, 0xFF22BBEE, 0xFF1188CC);
+else if (cls == 7) { draw_3d_box(-0.07f, 1.58f, 0.16f, 0.09f, 0.06f, 0.03f, white, met); draw_3d_box(0.07f, 1.58f, 0.16f, 0.09f, 0.06f, 0.03f, white, met); }
+else if (cls == 8) draw_3d_box(0, 1.72f, 0.02f, 0.42f, 0.06f, 0.42f, 0xFF445566, 0xFF334455);
+else if (cls == 9) draw_3d_box(0, 1.56f, 0.01f, 0.31f, 0.33f, 0.31f, suit_d, suit_d);
+sceGumPushMatrix(); ScePspFVector3 a1 = { -(bw0.5f+0.11f), 1.32f, 0 }; sceGumTranslate(&a1); sceGumRotateX(-sw * 0.7f);
+draw_3d_box(0, -0.24f, 0, 0.16f, 0.48f, 0.16f, suit, suit_d); draw_3d_box(0, -0.50f, 0, 0.15f, 0.13f, 0.15f, (cls==3||cls==6||cls==9)?dark:skin, skin); sceGumPopMatrix();
+sceGumPushMatrix(); ScePspFVector3 a2 = { (bw0.5f+0.11f), 1.32f, 0.08f }; sceGumTranslate(&a2); sceGumRotateX(-0.9f);
+draw_3d_box(0, -0.22f, 0, 0.16f, 0.46f, 0.16f, suit, suit_d); draw_3d_box(0, -0.46f, 0, 0.15f, 0.13f, 0.15f, (cls==3||cls==6||cls==9)?dark:skin, skin); sceGumPopMatrix();
+}
+sceGumPushMatrix();
+if (third_person) { ScePspFVector3 wp = { bw * 0.5f + 0.12f, 1.08f, 0.42f }; sceGumTranslate(&wp); }
+if (cls == 1) { draw_3d_box(0, 0.0f, -0.10f, 0.10f, 0.14f, 0.65f, met, dark); draw_3d_box(0, 0.05f, -0.35f, 0.07f, 0.07f, 0.50f, dark, dark); }
+else if (cls == 2) { draw_3d_box(0, 0.10f, -0.15f, 0.18f, 0.18f, 1.05f, 0xFF3E5240, 0xFF28382A); draw_3d_box(0, 0.10f, -0.72f, 0.21f, 0.21f, 0.14f, dark, dark); }
+else if (cls == 3) { draw_3d_box(0, 0.0f, -0.15f, 0.14f, 0.16f, 0.85f, met, dark); draw_3d_box(0, 0.02f, -0.62f, 0.07f, 0.07f, 0.32f, 0xFF2288EE, 0xFF1155AA); }
+else if (cls == 4) { draw_3d_box(0, 0.0f, -0.10f, 0.16f, 0.18f, 0.58f, dark, met); draw_3d_box(0, 0.02f, -0.25f, 0.22f, 0.22f, 0.26f, met, dark); }
+else if (cls == 5) { draw_3d_box(0, 0.0f, -0.20f, 0.24f, 0.24f, 0.85f, dark, met); draw_3d_box(0, 0.0f, -0.72f, 0.16f, 0.16f, 0.55f, met, dark); }
+else if (cls == 6) { draw_3d_box(0, 0.0f, -0.10f, 0.10f, 0.14f, 0.65f, met, dark); draw_3d_box(0, 0.05f, -0.35f, 0.07f, 0.07f, 0.50f, dark, dark); }
+else if (cls == 7) { draw_3d_box(0, 0.0f, -0.10f, 0.18f, 0.18f, 0.68f, white, met); draw_3d_box(0, 0.02f, -0.52f, 0.12f, 0.12f, 0.24f, suit, suit_d); }
+else if (cls == 8) { draw_3d_box(0, 0.0f, -0.25f, 0.09f, 0.13f, 1.15f, 0xFF3A5272, 0xFF263850); draw_3d_box(0, 0.11f, -0.20f, 0.07f, 0.07f, 0.44f, dark, dark); }
+else if (cls == 9) { draw_3d_box(0, 0.0f, -0.12f, 0.05f, 0.07f, 0.24f, dark, met); draw_3d_box(0, 0.01f, -0.34f, 0.02f, 0.04f, 0.24f, white, met); }
 sceGumPopMatrix();
 }
 void draw_viewmodel(int cls, int team, float bob, float recoil, int pda_open, int cloak) {
@@ -649,7 +656,7 @@ int get_bot_cls(int b) {
     return 8;
 }
 
-int exit_callback(int arg1, int arg2, void* common) { bgm_quit = 1; sceKernelExitGame(); return 0; }
+int exit_callback(int arg1, int arg2, void* common) { sceKernelExitGame(); return 0; }
 int CallbackThread(SceSize args, void* argp) {
     int cbid = sceKernelCreateCallback("Exit Callback", exit_callback, NULL);
     sceKernelRegisterExitCallback(cbid);
@@ -660,9 +667,6 @@ int CallbackThread(SceSize args, void* argp) {
 int main(void) {
     SceUID thid = sceKernelCreateThread("update_thread", CallbackThread, 0x11, 0xFA0, 0, 0);
     if (thid >= 0) sceKernelStartThread(thid, 0, 0);
-
-    SceUID bgm_id = sceKernelCreateThread("bgm_thread", bgm_stream_thread, 0x18, 0x2000, 0, 0);
-    if (bgm_id >= 0) sceKernelStartThread(bgm_id, 0, 0);
 
     void* dList = memalign(16, 524288);
     void* fbp0 = (void*)0;
@@ -677,11 +681,11 @@ int main(void) {
     sceGuDepthBuffer(zbp, BUF_WIDTH);
     sceGuOffset(2048 - (SCR_WIDTH / 2), 2048 - (SCR_HEIGHT / 2));
     sceGuViewport(2048, 2048, SCR_WIDTH, SCR_HEIGHT);
-    sceGuDepthRange(65535, 0);
+    sceGuDepthRange(0, 65535);
     sceGuScissor(0, 0, SCR_WIDTH, SCR_HEIGHT);
     sceGuEnable(GU_SCISSOR_TEST);
     sceGuEnable(GU_DEPTH_TEST);
-    sceGuDepthFunc(GU_GEQUAL);
+    sceGuDepthFunc(GU_LEQUAL);
     sceGuFrontFace(GU_CCW);
     sceGuDisable(GU_CULL_FACE);
     sceGuShadeModel(GU_SMOOTH);
@@ -692,23 +696,18 @@ int main(void) {
     sceDisplayWaitVblankStart();
     sceGuDisplay(GU_TRUE);
 
-    pspDebugScreenInitEx((void*)0x44000000, PSP_DISPLAY_PIXEL_FORMAT_8888, 0);
-    pspDebugScreenEnableBackColor(0);
-
     int* class_play_sec = (int*)malloc(10 * sizeof(int));
-    AT(class_play_sec, 1) = 675; AT(class_play_sec, 2) = 811; AT(class_play_sec, 3) = 522;
-    AT(class_play_sec, 4) = 437; AT(class_play_sec, 5) = 484; AT(class_play_sec, 6) = 621;
-    AT(class_play_sec, 7) = 525; AT(class_play_sec, 8) = 420; AT(class_play_sec, 9) = 910;
+    for (int i = 0; i < 10; i++) AT(class_play_sec, i) = 0;
 
     char* hud_msg = (char*)malloc(64);
     char* buf = (char*)malloc(96);
-    hud_msg = 0;
+    *hud_msg = 0;
 
     SceCtrlData pad;
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
 
-    int state = 0, menu_drawer = 0, menu_sel = 0, quit_confirm = 0;
+    int state = 0, top_sel = 0, menu_drawer = 0, menu_sel = 0, quit_confirm = 0;
     int load_timer = 0, door_sel = 0, char_sel = 2;
     int team = 1, player_class = 2;
     int hp = 200, max_hp = 200, clip = 4, reserve = 20;
@@ -732,28 +731,28 @@ int main(void) {
         prev_buttons = pad.Buttons;
         frame_tick++;
 
-        bgm_play = (state == 2 || state == 3) ? 1 : 0;
-
         if (state == 0) {
             if (quit_confirm) {
                 if (pressed & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) menu_sel = 1 - menu_sel;
                 if (pressed & PSP_CTRL_CROSS) {
-                    if (menu_sel == 0) { bgm_quit = 1; sceKernelExitGame(); }
+                    if (menu_sel == 0) sceKernelExitGame();
                     else quit_confirm = 0;
                 }
                 if (pressed & PSP_CTRL_CIRCLE) quit_confirm = 0;
             } else if (menu_drawer == 0) {
-                if (pressed & PSP_CTRL_CROSS) { menu_drawer = 1; menu_sel = 0; }
+                if (pressed & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) top_sel = 1 - top_sel;
+                if (pressed & PSP_CTRL_CROSS) {
+                    if (top_sel == 0) { menu_drawer = 1; menu_sel = 0; }
+                    else { quit_confirm = 1; menu_sel = 1; }
+                }
                 if (pressed & PSP_CTRL_CIRCLE) { quit_confirm = 1; menu_sel = 1; }
             } else if (menu_drawer == 1) {
-                if (pressed & PSP_CTRL_DOWN) menu_sel = (menu_sel + 1) % 4;
-                if (pressed & PSP_CTRL_UP)   menu_sel = (menu_sel + 3) % 4;
                 if (pressed & PSP_CTRL_CIRCLE) menu_drawer = 0;
                 if (pressed & PSP_CTRL_CROSS) { menu_drawer = 2; menu_sel = current_map; }
             } else if (menu_drawer == 2) {
                 if (pressed & PSP_CTRL_DOWN) menu_sel = (menu_sel + 1) % 3;
                 if (pressed & PSP_CTRL_UP)   menu_sel = (menu_sel + 2) % 3;
-                if (pressed & PSP_CTRL_CIRCLE) { menu_drawer = 1; menu_sel = 0; }
+                if (pressed & PSP_CTRL_CIRCLE) menu_drawer = 1;
                 if (pressed & PSP_CTRL_CROSS) {
                     current_map = menu_sel;
                     build_selected_map(current_map);
@@ -797,15 +796,15 @@ int main(void) {
                 for (int b = 0; b < 7; b++) {
                     int bt = (b < 3) ? ally_t : enemy_t;
                     int bc = get_bot_cls(b);
-float sx = (bt == 1) ? spawn_blu_x : spawn_red_x;
-float sz = (bt == 1) ? spawn_blu_z : spawn_red_z;
-float off = ((b % 4) - 1.5f) * 1.1f;
-AT(bots, b) = (Bot){ 1, bt, bc, get_class_hp(bc), get_class_hp(bc), 0, (b * 15), 0, 0, 0, 0, 0,
-sx, 0.0f, sz + off, (bt == 1) ? spawn_blu_yaw : spawn_red_yaw, 0.0f, get_bot_name(b) };
-}
-state = 4;
-}
-} else if (state == 4) {
+                    float sx = (bt == 1) ? spawn_blu_x : spawn_red_x;
+                    float sz = (bt == 1) ? spawn_blu_z : spawn_red_z;
+                    float off = ((b % 4) - 1.5f) * 1.1f;
+                    AT(bots, b) = (Bot){ 1, bt, bc, get_class_hp(bc), get_class_hp(bc), 0, (b * 15), 0, 0, 0, 0, 0,
+                        sx, 0.0f, sz + off, (bt == 1) ? spawn_blu_yaw : spawn_red_yaw, 0.0f, get_bot_name(b) };
+                }
+                state = 4;
+            }
+        } else if (state == 4) {
 if (pressed & PSP_CTRL_START) { paused = !paused; pause_sel = 0; }
 if (paused) {
 if (pressed & PSP_CTRL_DOWN) pause_sel = (pause_sel + 1) % 3;
@@ -1102,7 +1101,7 @@ sceGuStart(GU_DIRECT, dList);
 vbuf_offset = 0;
 if (state == 4) {
 unsigned int sky = (current_map == 2) ? 0xFF3A2820 : 0xFFA88868;
-sceGuClearColor(sky); sceGuClearDepth(0);
+sceGuClearColor(sky); sceGuClearDepth(65535);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuEnable(GU_DEPTH_TEST);
 sceGumMatrixMode(GU_PROJECTION); sceGumLoadIdentity();
@@ -1167,104 +1166,177 @@ draw_rect(236, 134, 8, 4, hit_marker ? 0xFF2222FF : COL_WHITE);
 draw_panel(8, 224, 118, 40, (team == 1) ? 0xDD6A4224 : 0xDD24246A);
 draw_rect(18, 232, 10, 24, (hp < 50) ? 0xFF2222EE : 0xFFEEEEEE);
 draw_rect(11, 239, 24, 10, (hp < 50) ? 0xFF2222EE : 0xFFEEEEEE);
+sprintf(buf, "%d", hp);
+draw_text_centered(38, 84, 230, buf, (hp < 50) ? 0xFF3333FF : COL_WHITE, 1);
+draw_text_centered(38, 84, 247, get_class_short(player_class), COL_CREAM, 1);
 draw_panel(182, 244, 116, 20, COL_PANEL2);
 draw_rect(188, 248, 28, 12, COL_BLU);
 draw_rect(264, 248, 28, 12, COL_RED);
+sprintf(buf, "%d", blu_caps); draw_text_centered(188, 28, 251, buf, COL_WHITE, 1);
+sprintf(buf, "%d", red_caps); draw_text_centered(264, 28, 251, buf, COL_WHITE, 1);
+draw_text_centered(216, 48, 251, "CTF", COL_CREAM, 1);
 draw_panel(340, 224, 132, 40, (team == 1) ? 0xDD6A4224 : 0xDD24246A);
+if (player_class == 6) {
+sprintf(buf, "%d/%d  MTL:%d", clip, reserve, metal);
+draw_text_centered(340, 132, 230, buf, COL_WHITE, 1);
+draw_text_centered(340, 132, 247, sentry_active ? "SENTRY: READY" : "L: BLUEPRINT", COL_CREAM, 1);
+} else if (player_class == 7) {
+sprintf(buf, "UBER: %d%%", uber_charge);
+draw_text_centered(340, 132, 230, buf, (uber_charge >= 100 || uber_timer > 0) ? 0xFF44EEFF : COL_WHITE, 1);
+draw_text_centered(340, 132, 247, uber_timer > 0 ? "INVULNERABLE!" : (healing_target >= 0 ? "HEALING ALLY" : "R: HEAL ALLY"), COL_CREAM, 1);
+} else if (player_class == 9) {
+sprintf(buf, "CLOAK: %d%%", cloak_energy);
+draw_text_centered(340, 132, 230, buf, cloak_active ? 0xFF44EEFF : COL_WHITE, 1);
+draw_text_centered(340, 132, 247, backstab_ready ? "BACKSTAB!" : "L: CLOAK | R: STAB", backstab_ready ? 0xFF3333FF : COL_CREAM, 1);
+} else {
+sprintf(buf, "%d / %d", clip, reserve);
+draw_text_centered(340, 132, 230, buf, COL_WHITE, 1);
+draw_text_centered(340, 132, 247, reload_timer > 0 ? "RELOADING..." : "SELECT: SCORE", COL_GRAY, 1);
+}
 if (pad.Buttons & PSP_CTRL_SELECT) {
 draw_panel(24, 18, 432, 232, 0xF01C1917);
 draw_rect(32, 24, 204, 22, COL_BLU);
 draw_rect(244, 24, 204, 22, COL_RED);
+draw_text_centered(32, 204, 31, "BLU TEAM (4)", COL_WHITE, 1);
+draw_text_centered(244, 204, 31, "RED TEAM (4)", COL_WHITE, 1);
 for (int r = 0; r < 4; r++) {
 draw_rect(32, 56 + r * 24, 204, 20, (r % 2 == 0) ? 0x44FFFFFF : 0x22FFFFFF);
 draw_rect(244, 56 + r * 24, 204, 20, (r % 2 == 0) ? 0x44FFFFFF : 0x22FFFFFF);
 }
+int px_col = (team == 1) ? 38 : 250;
+sprintf(buf, "YOU (%s)   %d", get_class_short(player_class), p_score);
+draw_text_gu(px_col, 62, buf, COL_ORANGE, 1);
+int b_row = 1, r_row = 0;
+if (team == 2) { b_row = 0; r_row = 1; }
+for (int b = 0; b < 7; b++) {
+if (AT(bots, b).team == 1) {
+sprintf(buf, "%-10s %d", AT(bots, b).name, AT(bots, b).score);
+draw_text_gu(38, 62 + b_row * 24, buf, COL_WHITE, 1);
+b_row++;
+} else {
+sprintf(buf, "%-10s %d", AT(bots, b).name, AT(bots, b).score);
+draw_text_gu(250, 62 + r_row * 24, buf, COL_WHITE, 1);
+r_row++;
+}
+}
 draw_panel(32, 178, 416, 64, COL_PANEL2);
-} else if (paused) {
+sprintf(buf, "Kills: %d   Deaths: %d   Captures: %d/%d", p_kills, p_deaths, blu_caps, red_caps);
+draw_text_gu(42, 190, buf, COL_CREAM, 1);
+draw_text_gu(42, 210, "Server: TF2 PSP Local 4v4 Match", COL_GRAY, 1);
+} else {
+if (backstab_ready && player_class == 9) draw_text_centered(0, 480, 152, "[ BACKSTAB READY ]", 0xFF3333FF, 1);
+if (msg_timer > 0) draw_text_centered(0, 480, 20, hud_msg, COL_ORANGE, 1);
+if (respawn_timer > 0) draw_text_centered(0, 480, 110, "RESPAWNING...", 0xFF3333FF, 1);
+if (paused) {
 draw_panel(160, 75, 160, 120, COL_PANEL);
+draw_text_centered(160, 160, 84, "PAUSED", COL_CREAM, 1);
 draw_tf_button(175, 102, 130, 22, "RESUME", pause_sel == 0, COL_DARK);
 draw_tf_button(175, 130, 130, 22, "CHANGE CLASS", pause_sel == 1, COL_DARK);
 draw_tf_button(175, 158, 130, 22, "MAIN MENU", pause_sel == 2, COL_DARK);
 }
+}
 } else if (state == 0) {
-sceGuClearColor(0xFF28221E);
+sceGuClearColor(0xFF2D2B2A);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuDisable(GU_DEPTH_TEST);
-draw_rect(0, 0, 480, 175, 0xFF3E342C);
-draw_rect(0, 175, 480, 97, 0xFF2B231D);
-draw_rect(350, 35, 95, 140, 0xFF303088);
-draw_rect(372, 14, 50, 24, 0xFF2A2A77);
-draw_tf_button(336, 8, 134, 22, "FIND A GAME", menu_drawer == 0, COL_GREEN);
-draw_panel(14, 44, 210, 46, COL_PANEL);
-draw_rect(22, 51, 32, 32, COL_BLU);
-draw_rect(60, 76, 154, 6, COL_GREEN);
-draw_panel(14, 96, 210, 74, COL_PANEL);
-draw_panel(14, 176, 210, 66, COL_PANEL);
+draw_text_gu(16, 16, "TEAM FORTRESS 2", COL_CREAM, 2);
+draw_tf_button(268, 10, 124, 24, "FIND A GAME", menu_drawer == 0 && top_sel == 0, COL_GREEN);
+draw_tf_button(400, 10, 66,  24, "QUIT",        menu_drawer == 0 && top_sel == 1, COL_DARK);
+draw_panel(16, 54, 210, 120, COL_PANEL);
+draw_text_gu(26, 66, "LATEST UPDATE", COL_CREAM, 1);
+draw_text_gu(26, 88,  "- Classic TF2 Crisp GUI", COL_GRAY, 1);
+draw_text_gu(26, 106, "- 9 Classes & 3D Viewmodels", COL_GRAY, 1);
+draw_text_gu(26, 124, "- 4v4 Bots & CTF Maps", COL_GRAY, 1);
+draw_text_gu(26, 142, "- Real Class Playtime Stats", COL_GRAY, 1);
 if (menu_drawer == 1) {
-draw_panel(236, 36, 234, 212, COL_PANEL2);
-draw_tf_button(248, 62,  210, 30, "CASUAL (4v4)",    menu_sel == 0, COL_DARK);
-draw_tf_button(248, 100, 210, 30, "COMPETITIVE",     menu_sel == 1, COL_DARK);
-draw_tf_button(248, 138, 210, 30, "MANN VS MACHINE", menu_sel == 2, COL_DARK);
-draw_tf_button(248, 176, 210, 30, "SERVER BROWSER",  menu_sel == 3, COL_DARK);
+draw_panel(242, 54, 224, 150, COL_PANEL2);
+draw_text_centered(242, 224, 68, "SELECT GAME MODE", COL_CREAM, 1);
+draw_tf_button(256, 106, 196, 36, "CASUAL (4V4)", 1, COL_ORANGE);
 } else if (menu_drawer == 2) {
-draw_panel(236, 36, 234, 212, COL_PANEL2);
-draw_tf_button(248, 72,  210, 30, "CTF_TURBINE",     menu_sel == 0, COL_DARK);
-draw_tf_button(248, 110, 210, 30, "CTF_2FORT",       menu_sel == 1, COL_DARK);
-draw_tf_button(248, 148, 210, 30, "CTF_DOUBLECROSS", menu_sel == 2, COL_DARK);
-draw_tf_button(248, 204, 210, 28, "START SEARCH",    1, COL_GREEN);
+draw_panel(242, 54, 224, 192, COL_PANEL2);
+draw_text_centered(242, 224, 66, "SELECT MAP", COL_CREAM, 1);
+draw_tf_button(256, 90,  196, 30, "CTF_TURBINE",     menu_sel == 0, COL_DARK);
+draw_tf_button(256, 128, 196, 30, "CTF_2FORT",       menu_sel == 1, COL_DARK);
+draw_tf_button(256, 166, 196, 30, "CTF_DOUBLECROSS", menu_sel == 2, COL_DARK);
+draw_tf_button(256, 206, 196, 28, "START SEARCH",    1, COL_GREEN);
 }
 if (quit_confirm) {
 draw_panel(115, 82, 250, 108, 0xF5252220);
-draw_tf_button(135, 150, 95, 24, "YES", menu_sel == 0, COL_DARK);
-draw_tf_button(250, 150, 95, 24, "NO",  menu_sel == 1, COL_DARK);
+draw_text_centered(115, 250, 106, "QUIT TEAM FORTRESS 2?", COL_CREAM, 1);
+draw_tf_button(135, 148, 95, 24, "YES", menu_sel == 0, COL_DARK);
+draw_tf_button(250, 148, 95, 24, "NO",  menu_sel == 1, COL_DARK);
 }
+draw_text_gu(16, 254, "X: Select", COL_GRAY, 1);
 } else if (state == 1) {
 sceGuClearColor(0xFF221E1B);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuDisable(GU_DEPTH_TEST);
-draw_panel(14, 12, 230, 62, COL_PANEL);
-draw_panel(254, 12, 212, 62, 0xEE354532);
-draw_panel(14, 82, 256, 178, COL_PANEL);
+const char* mname = (current_map == 0) ? "CTF_TURBINE" : ((current_map == 1) ? "CTF_2FORT" : "CTF_DOUBLECROSS");
+draw_panel(16, 12, 448, 52, COL_PANEL);
+draw_text_gu(28, 22, "JOINING 4V4 MATCH...", COL_GRAY, 1);
+draw_text_gu(28, 40, mname, COL_CREAM, 1);
+draw_panel(16, 72, 448, 188, COL_PANEL);
+draw_text_gu(28, 82, "CLASS PLAYTIME", COL_CREAM, 1);
 int max_s = 1;
 for (int i = 1; i <= 9; i++) if (AT(class_play_sec, i) > max_s) max_s = AT(class_play_sec, i);
 for (int i = 1; i <= 9; i++) {
-int bw = (AT(class_play_sec, i) * 145) / max_s;
-if (bw < 8) bw = 8;
-draw_rect(24, 104 + (i - 1) * 16, bw, 11, (i % 2 == 1) ? 0xFF4C8CE0 : 0xFF66A4F0);
+int y_row = 100 + (i - 1) * 16;
+int m = AT(class_play_sec, i) / 60, s = AT(class_play_sec, i) % 60;
+sprintf(buf, "%02d:%02d", m, s);
+draw_text_gu(28, y_row + 2, buf, COL_WHITE, 1);
+int bw = (AT(class_play_sec, i) * 260) / max_s;
+if (bw > 0) draw_rect(72, y_row, bw, 11, (i % 2 == 1) ? 0xFF4C8CE0 : 0xFF66A4F0);
+draw_text_gu(78 + bw, y_row + 2, get_class_short(i), COL_CREAM, 1);
 }
-draw_panel(278, 82, 188, 178, COL_PANEL);
-int prog = ((150 - load_timer) * 168) / 150;
-draw_rect(288, 236, 168, 10, COL_DARK);
-draw_rect(288, 236, prog, 10, COL_GREEN);
+int prog = ((150 - load_timer) * 180) / 150;
+draw_text_gu(272, 22, "LOADING MAP...", COL_CREAM, 1);
+draw_rect(272, 40, 180, 10, COL_DARK);
+draw_rect(272, 40, prog, 10, COL_GREEN);
 } else if (state == 2) {
 sceGuClearColor(0xFF282420);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuDisable(GU_DEPTH_TEST);
 draw_panel(22, 14, 436, 244, COL_PANEL2);
+draw_text_centered(22, 436, 24, "CHOOSE A TEAM", COL_CREAM, 1);
 for (int d = 0; d < 3; d++) {
 int dx = 46 + d * 134;
 int sel = (door_sel == d);
 unsigned int dc = (d == 0) ? 0xFF45423E : ((d == 1) ? 0xFF9C5E2E : 0xFF32329C);
-draw_rect(dx, 50, 118, 178, dc);
-draw_rect(dx + 14, 66, 90, 56, 0x55181818);
-draw_rect(dx + 96, 140, 10, 16, 0xFFBBBBBB);
-draw_box_outline(dx - 2, 48, 122, 182, sel ? COL_ORANGE : COL_BORDER);
-if (sel) draw_box_outline(dx - 3, 47, 124, 184, COL_WHITE);
+const char* dtitle = (d == 0) ? "RANDOM" : ((d == 1) ? "BLU" : "RED");
+draw_rect(dx, 48, 118, 180, dc);
+draw_rect(dx + 14, 64, 90, 56, 0x55181818);
+draw_rect(dx + 96, 142, 10, 16, 0xFFBBBBBB);
+draw_box_outline(dx - 2, 46, 122, 184, sel ? COL_ORANGE : COL_BORDER);
+if (sel) draw_box_outline(dx - 3, 45, 124, 186, COL_WHITE);
+draw_text_centered(dx, 118, 88, dtitle, COL_WHITE, 1);
 }
+draw_text_centered(22, 436, 240, "LEFT/RIGHT: Door   X: Enter", COL_GRAY, 1);
 } else if (state == 3) {
 sceGuClearColor(0xFF282420);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuDisable(GU_DEPTH_TEST);
 draw_panel(12, 8, 456, 256, COL_PANEL2);
+draw_text_centered(20,  142, 14, "OFFENSE", COL_GRAY, 1);
+draw_text_centered(167, 142, 14, "DEFENSE", COL_GRAY, 1);
+draw_text_centered(314, 142, 14, "SUPPORT", COL_GRAY, 1);
 for (int i = 1; i <= 9; i++) {
 int bx = 20 + (i - 1) * 49;
 draw_rect(bx, 28, 44, 24, (char_sel == i) ? COL_ORANGE : COL_DARK);
 draw_box_outline(bx, 28, 44, 24, (char_sel == i) ? COL_WHITE : COL_BORDER);
+sprintf(buf, "%d", i);
+draw_text_centered(bx, 44, 36, buf, COL_WHITE, 1);
 }
-draw_panel(210, 74, 244, 134, COL_BOARD);
-draw_box_outline(210, 74, 244, 134, 0xFF7A6A58);
+draw_panel(210, 72, 244, 138, COL_BOARD);
+draw_box_outline(210, 72, 244, 138, 0xFF7A6A58);
+draw_text_gu(224, 84, get_class_name(char_sel), COL_ORANGE, 1);
+sprintf(buf, "HP: %d", get_class_hp(char_sel));
+draw_text_gu(224, 106, buf, COL_WHITE, 1);
+draw_text_gu(224, 130, get_class_tip(char_sel), COL_CREAM, 1);
+draw_text_gu(224, 162, "Analog: Move | [] O /\ X: Look", COL_GRAY, 1);
+draw_text_gu(224, 180, "R: Fire/Heal | L: Ability", COL_GRAY, 1);
 draw_tf_button(318, 224, 136, 26, "DEPLOY (X)", 1, COL_GREEN);
 sceGuEnable(GU_DEPTH_TEST);
+sceGuClearDepth(65535);
 sceGuClear(GU_DEPTH_BUFFER_BIT);
 sceGumMatrixMode(GU_PROJECTION); sceGumLoadIdentity();
 sceGumPerspective(50.0f, 480.0f / 272.0f, 0.2f, 20.0f);
@@ -1279,116 +1351,6 @@ sceGuDisable(GU_DEPTH_TEST);
 }
 sceGuFinish();
 sceGuSync(0, 0);
-if (state == 0) {
-draw_text_line(18, 16, "TEAM FORTRESS 2", COL_CREAM);
-draw_text_line(60, 52, "ALECSEY STOLEGNICK", COL_WHITE);
-draw_text_line(60, 64, "LVL 47  |  4v4 READY", COL_GRAY);
-draw_text_line(22, 104, "LATEST UPDATE", COL_CREAM);
-draw_text_line(22, 122, "- Streaming WAV Audio (8KB RAM)", COL_GRAY);
-draw_text_line(22, 136, "- Medic Uber, Spy Cloak, Sentry", COL_GRAY);
-draw_text_line(22, 150, "- 4v4 Bots & Classic TF2 UI", COL_GRAY);
-draw_text_line(22, 184, "FRIENDS (ONLINE: 7)", COL_CREAM);
-draw_text_line(22, 202, "Lemon, Desnata, Anomeor_, ALOPEX", COL_GRAY);
-if (menu_drawer == 1) draw_text_line(248, 44, "SELECT GAME MODE", COL_CREAM);
-else if (menu_drawer == 2) draw_text_line(248, 44, "SELECT MAP", COL_CREAM);
-if (quit_confirm) draw_text_line(156, 104, "QUIT TEAM FORTRESS 2?", COL_CREAM);
-draw_text_line(14, 254, "X: Select   O: Quit/Back", COL_GRAY);
-} else if (state == 1) {
-const char* mname = (current_map == 0) ? "CTF_TURBINE" : ((current_map == 1) ? "CTF_2FORT" : "CTF_DOUBLECROSS");
-draw_text_line(24, 24, "JOINING 4v4 MATCH...", COL_GRAY);
-draw_text_line(24, 42, mname, COL_CREAM);
-draw_text_line(266, 24, "CAPTURE THE FLAG", COL_WHITE);
-draw_text_line(266, 42, "FIRST TO 3 CAPTURES", COL_CREAM);
-draw_text_line(24, 88, "CLASS PLAYTIME", COL_CREAM);
-for (int i = 1; i <= 9; i++) {
-int m = AT(class_play_sec, i) / 60, s = AT(class_play_sec, i) % 60;
-sprintf(buf, "%02d:%02d  %s", m, s, get_class_short(i));
-draw_text_line(28, 106 + (i - 1) * 16, buf, COL_WHITE);
-}
-draw_text_line(288, 88, "CAREER RECORDS", COL_CREAM);
-draw_text_line(288, 110, "Max Points:   13 (Spy)", COL_GRAY);
-draw_text_line(288, 126, "Max Kills:    10 (Heavy)", COL_GRAY);
-draw_text_line(288, 142, "Max Healing:  4906 (Medic)", COL_GRAY);
-draw_text_line(288, 158, "Sentry Kills: 11 (Engie)", COL_GRAY);
-draw_text_line(288, 174, "Backstabs:    5 (Spy)", COL_GRAY);
-draw_text_line(288, 222, "LOADING MAP...", COL_CREAM);
-} else if (state == 2) {
-draw_text_line(175, 24, "CHOOSE A TEAM", COL_CREAM);
-draw_text_line(72, 88, "RANDOM", COL_WHITE);
-draw_text_line(212, 88, "BLU", COL_WHITE);
-draw_text_line(346, 88, "RED", COL_WHITE);
-draw_text_line(86, 130, "?", COL_CREAM);
-draw_text_line(212, 130, "4v4", COL_CREAM);
-draw_text_line(346, 130, "4v4", COL_CREAM);
-draw_text_line(130, 240, "LEFT/RIGHT: Door   X: Enter", COL_GRAY);
-} else if (state == 3) {
-draw_text_line(36, 14, "OFFENSE", COL_GRAY);
-draw_text_line(184, 14, "DEFENSE", COL_GRAY);
-draw_text_line(332, 14, "SUPPORT", COL_GRAY);
-for (int i = 1; i <= 9; i++) {
-sprintf(buf, "%d", i);
-draw_text_line(38 + (i - 1) * 49, 36, buf, COL_WHITE);
-}
-draw_text_line(222, 86, get_class_name(char_sel), COL_ORANGE);
-sprintf(buf, "HP: %d", get_class_hp(char_sel));
-draw_text_line(222, 108, buf, COL_WHITE);
-draw_text_line(222, 132, get_class_tip(char_sel), COL_CREAM);
-draw_text_line(222, 166, "Analog: Move | [] O /\ X: Look", COL_GRAY);
-draw_text_line(222, 182, "R: Fire/Heal | L: Ability", COL_GRAY);
-} else if (state == 4) {
-sprintf(buf, "%d", blu_caps); draw_text_line(198, 250, buf, COL_WHITE);
-sprintf(buf, "%d", red_caps); draw_text_line(274, 250, buf, COL_WHITE);
-draw_text_line(224, 250, "CTF", COL_CREAM);
-sprintf(buf, "%d", hp);
-draw_text_line(46, 232, buf, (hp < 50) ? 0xFF3333FF : COL_WHITE);
-draw_text_line(46, 248, get_class_short(player_class), COL_CREAM);
-if (player_class == 6) {
-sprintf(buf, "%d/%d  MTL:%d", clip, reserve, metal);
-draw_text_line(348, 232, buf, COL_WHITE);
-draw_text_line(348, 248, sentry_active ? "SENTRY: READY" : "L: BLUEPRINT", COL_CREAM);
-} else if (player_class == 7) {
-sprintf(buf, "UBER: %d%%", uber_charge);
-draw_text_line(348, 232, buf, (uber_charge >= 100 || uber_timer > 0) ? 0xFF44EEFF : COL_WHITE);
-draw_text_line(348, 248, uber_timer > 0 ? "INVULNERABLE!" : (healing_target >= 0 ? "HEALING ALLY" : "R: HEAL ALLY"), COL_CREAM);
-} else if (player_class == 9) {
-sprintf(buf, "CLOAK: %d%%", cloak_energy);
-draw_text_line(348, 232, buf, cloak_active ? 0xFF44EEFF : COL_WHITE);
-draw_text_line(348, 248, backstab_ready ? "BACKSTAB!" : "L: CLOAK | R: STAB", backstab_ready ? 0xFF3333FF : COL_CREAM);
-} else {
-sprintf(buf, "%d / %d", clip, reserve);
-draw_text_line(354, 232, buf, COL_WHITE);
-draw_text_line(354, 248, reload_timer > 0 ? "RELOADING..." : "SELECT: SCORE", COL_GRAY);
-}
-if (pad.Buttons & PSP_CTRL_SELECT) {
-draw_text_line(40, 31, "BLU TEAM (4)", COL_WHITE);
-draw_text_line(252, 31, "RED TEAM (4)", COL_WHITE);
-int py_row = 62;
-int px_col = (team == 1) ? 38 : 250;
-sprintf(buf, "YOU (%s)   %d", get_class_short(player_class), p_score);
-draw_text_line(px_col, py_row, buf, COL_ORANGE);
-int b_row = 1, r_row = 0;
-if (team == 2) { b_row = 0; r_row = 1; }
-for (int b = 0; b < 7; b++) {
-if (AT(bots, b).team == 1) {
-sprintf(buf, "%-10s %d", AT(bots, b).name, AT(bots, b).score);
-draw_text_line(38, 62 + b_row * 24, buf, COL_WHITE);
-b_row++;
-} else {
-sprintf(buf, "%-10s %d", AT(bots, b).name, AT(bots, b).score);
-draw_text_line(250, 62 + r_row * 24, buf, COL_WHITE);
-r_row++;
-}
-}
-sprintf(buf, "Kills: %d   Deaths: %d   Captures: %d/%d", p_kills, p_deaths, blu_caps, red_caps);
-draw_text_line(42, 190, buf, COL_CREAM);
-draw_text_line(42, 210, "Server: TF2 PSP Local 4v4 Match", COL_GRAY);
-} else {
-if (backstab_ready && player_class == 9) draw_text_line(175, 152, "[ BACKSTAB READY ]", 0xFF3333FF);
-if (msg_timer > 0) draw_text_line(140, 20, hud_msg, COL_ORANGE);
-if (respawn_timer > 0) draw_text_line(165, 110, "RESPAWNING...", 0xFF3333FF);
-if (paused) draw_text_line(208, 84, "PAUSED", COL_CREAM);
-}
-}
 sceDisplayWaitVblankStart();
 sceGuSwapBuffers();
 }
