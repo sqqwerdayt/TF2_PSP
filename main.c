@@ -54,10 +54,7 @@ Explosion* explosions = NULL;
 Locker* lockers = NULL;
 Bot* bots = NULL;
 int current_map = 0;
-
-#define MAX_VBUF_VERTS 32000
-Vertex3D* vbuf_base = NULL;
-int vbuf_offset = 0;
+int setup_timer = 0;
 
 float spawn_blu_x = -10.5f, spawn_blu_z = -28.0f, spawn_blu_yaw = -1.5708f;
 float spawn_red_x = 10.5f, spawn_red_z = 28.0f, spawn_red_yaw = 1.5708f;
@@ -205,7 +202,7 @@ void build_2fort_map() {
 
     add_box(0, -0.5f, 27, 32, 1, 34, conc, red_w, 0);
     add_box(-16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
-add_box(16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
+    add_box(16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
 add_box(0, 4.5f, 44.5f, 32, 11, 1, red_w, red_w, 0);
 add_box(-9.5f, 2.0f, 10.5f, 13, 4, 1, red_w, red_w, 0);
 add_box(9.5f, 2.0f, 10.5f, 13, 4, 1, red_w, red_w, 0);
@@ -419,11 +416,9 @@ float dist_2d(float dx, float dz) {
 }
 
 void draw_3d_box(float cx, float cy, float cz, float sx, float sy, float sz, unsigned int ct, unsigned int cs) {
-    if (!vbuf_base || vbuf_offset + 36 > MAX_VBUF_VERTS) return;
     float hx = sx * 0.5f, hy = sy * 0.5f, hz = sz * 0.5f;
     unsigned int cb = (cs & 0xFF000000) | (((cs >> 1) & 0x007F7F7F));
-    Vertex3D* v = vbuf_base + vbuf_offset;
-    vbuf_offset += 36;
+    Vertex3D* v = (Vertex3D*)sceGuGetMemory(36 * sizeof(Vertex3D));
     float x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hz, z1 = cz + hz;
     set_v3d(v, 0, ct, x0, y1, z0); set_v3d(v, 1, ct, x0, y1, z1); set_v3d(v, 2, ct, x1, y1, z1);
     set_v3d(v, 3, ct, x0, y1, z0); set_v3d(v, 4, ct, x1, y1, z1); set_v3d(v, 5, ct, x1, y1, z0);
@@ -437,7 +432,7 @@ void draw_3d_box(float cx, float cy, float cz, float sx, float sy, float sz, uns
     set_v3d(v,27, cs, x0, y0, z0); set_v3d(v,28, cs, x0, y1, z1); set_v3d(v,29, cs, x0, y1, z0);
     set_v3d(v,30, cs, x1, y0, z0); set_v3d(v,31, cs, x1, y1, z1); set_v3d(v,32, cs, x1, y0, z1);
     set_v3d(v,33, cs, x1, y0, z0); set_v3d(v,34, cs, x1, y1, z0); set_v3d(v,35, cs, x1, y1, z1);
-    sceGuDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, v);
+    sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, v);
 }
 
 void draw_briefcase(float x, float y, float z, int team, float rot) {
@@ -468,8 +463,8 @@ void draw_sentry(float x, float y, float z, int team, float yaw, int fire_flash,
     draw_3d_box(0, 0.68f, 0, 0.46f, 0.38f, 0.56f, c1, c2);
     draw_3d_box(0, 0.72f, 0.36f, 0.16f, 0.16f, 0.45f, dark, dark);
     draw_3d_box(0.18f, 0.85f, 0.25f, 0.10f, 0.10f, 0.10f, 0xFF2222FF, 0xFF1111AA);
-if (fire_flash > 0 && !ghost) draw_3d_box(0, 0.72f, 0.65f, 0.24f, 0.24f, 0.24f, 0xFF44EEFF, 0xFF1188FF);
-sceGumPopMatrix();
+    if (fire_flash > 0 && !ghost) draw_3d_box(0, 0.72f, 0.65f, 0.24f, 0.24f, 0.24f, 0xFF44EEFF, 0xFF1188FF);
+    sceGumPopMatrix();
 }
 void draw_character_model(int cls, int team, int uber, float walk_phase, int third_person) {
 unsigned int suit = (team == 1) ? 0xFFE08030 : 0xFF3535E0;
@@ -526,7 +521,8 @@ else if (cls == 8) { draw_3d_box(0, 0.0f, -0.25f, 0.09f, 0.13f, 1.15f, 0xFF3A527
 else if (cls == 9) { draw_3d_box(0, 0.0f, -0.12f, 0.05f, 0.07f, 0.24f, dark, met); draw_3d_box(0, 0.01f, -0.34f, 0.02f, 0.04f, 0.24f, white, met); }
 sceGumPopMatrix();
 }
-void draw_viewmodel(int cls, int team, float bob, float recoil, int pda_open, int cloak) {
+void draw_viewmodel(int cls, int team, float bob, float recoil, int pda_open, int cloak, int sniper_zoom) {
+if (cls == 8 && sniper_zoom) return;
 unsigned int glove = (team == 1) ? 0xFF995522 : 0xFF222299;
 if (cls == 3 || cls == 6 || cls == 9) glove = 0xFF25282E;
 if (cloak) glove = (glove & 0x00FFFFFF) | 0x55000000;
@@ -554,7 +550,7 @@ int check_collision(float x, float y, float z, float r, float h, int team, float
     float g = -10.0f;
     for (int i = 0; i < map_count; i++) {
         MapBox* b = map_boxes + i;
-        if (b->gate_team != 0 && b->gate_team == team) continue;
+        if (b->gate_team != 0 && b->gate_team == team && setup_timer == 0) continue;
         float bx0 = b->x - b->sx * 0.5f, bx1 = b->x + b->sx * 0.5f;
         float by0 = b->y - b->sy * 0.5f, by1 = b->y + b->sy * 0.5f;
         float bz0 = b->z - b->sz * 0.5f, bz1 = b->z + b->sz * 0.5f;
@@ -592,14 +588,14 @@ const char* get_class_short(int c) {
 }
 
 const char* get_class_tip(int c) {
-    if (c == 1) return "Fast speed to grab Enemy Intel!";
-    if (c == 2) return "Fire rockets at enemy feet.";
+    if (c == 1) return "Double Jump (Up) + Fast speed!";
+    if (c == 2) return "Rocket Jump + Splash damage.";
     if (c == 3) return "Hold R to burn at close range.";
     if (c == 4) return "Launch explosives at enemies.";
     if (c == 5) return "300 HP Minigun tank!";
     if (c == 6) return "L: Blueprint | R: Build Sentry";
     if (c == 7) return "Hold R on ally | L: 9s Uber";
-    if (c == 8) return "High-damage sniper rifle.";
+    if (c == 8) return "L: Sniper Scope | R: High DMG";
     return "L: Cloak | R: 1-Hit Backstab";
 }
 
@@ -668,11 +664,10 @@ int main(void) {
     SceUID thid = sceKernelCreateThread("update_thread", CallbackThread, 0x11, 0xFA0, 0, 0);
     if (thid >= 0) sceKernelStartThread(thid, 0, 0);
 
-    void* dList = memalign(16, 524288);
+    void* dList = memalign(16, 2097152);
     void* fbp0 = (void*)0;
     void* fbp1 = (void*)(BUF_WIDTH * SCR_HEIGHT * 4);
     void* zbp  = (void*)(BUF_WIDTH * SCR_HEIGHT * 8);
-    vbuf_base = (Vertex3D*)memalign(16, MAX_VBUF_VERTS * sizeof(Vertex3D));
 
     sceGuInit();
     sceGuStart(GU_DIRECT, dList);
@@ -681,11 +676,11 @@ int main(void) {
     sceGuDepthBuffer(zbp, BUF_WIDTH);
     sceGuOffset(2048 - (SCR_WIDTH / 2), 2048 - (SCR_HEIGHT / 2));
     sceGuViewport(2048, 2048, SCR_WIDTH, SCR_HEIGHT);
-    sceGuDepthRange(0, 65535);
+    sceGuDepthRange(65535, 0);
     sceGuScissor(0, 0, SCR_WIDTH, SCR_HEIGHT);
     sceGuEnable(GU_SCISSOR_TEST);
     sceGuEnable(GU_DEPTH_TEST);
-    sceGuDepthFunc(GU_LEQUAL);
+    sceGuDepthFunc(GU_GEQUAL);
     sceGuFrontFace(GU_CCW);
     sceGuDisable(GU_CULL_FACE);
     sceGuShadeModel(GU_SMOOTH);
@@ -719,6 +714,7 @@ int main(void) {
     float sentry_x = 0, sentry_y = 0, sentry_z = 0, sentry_yaw = 0;
     int uber_charge = 0, uber_timer = 0, healing_target = -1;
     int cloak_active = 0, cloak_energy = 100, backstab_ready = 0;
+    int sniper_zoom = 0, crouched = 0, jump_count = 0;
 
     float px = -10.5f, py = 0.0f, pz = -28.0f, vy = 0.0f, yaw = -1.5708f, pitch = 0.0f;
     float walk_bob = 0.0f, recoil = 0.0f, intel_rot = 0.0f;
@@ -785,8 +781,10 @@ int main(void) {
                 clip = get_class_clip(player_class); reserve = get_class_res(player_class);
                 metal = 200; pda_open = 0; sentry_active = 0;
                 uber_charge = 0; uber_timer = 0; cloak_active = 0; cloak_energy = 100;
+                sniper_zoom = 0; crouched = 0; jump_count = 0;
                 blu_caps = 0; red_caps = 0; player_has_intel = 0;
                 p_kills = 0; p_deaths = 0; p_score = 0;
+                setup_timer = 1800;
                 px = (team == 1) ? spawn_blu_x : spawn_red_x;
                 pz = (team == 1) ? spawn_blu_z : spawn_red_z;
                 yaw = (team == 1) ? spawn_blu_yaw : spawn_red_yaw;
@@ -801,10 +799,10 @@ int main(void) {
                     float off = ((b % 4) - 1.5f) * 1.1f;
                     AT(bots, b) = (Bot){ 1, bt, bc, get_class_hp(bc), get_class_hp(bc), 0, (b * 15), 0, 0, 0, 0, 0,
                         sx, 0.0f, sz + off, (bt == 1) ? spawn_blu_yaw : spawn_red_yaw, 0.0f, get_bot_name(b) };
-                }
-                state = 4;
-            }
-        } else if (state == 4) {
+}
+state = 4;
+}
+} else if (state == 4) {
 if (pressed & PSP_CTRL_START) { paused = !paused; pause_sel = 0; }
 if (paused) {
 if (pressed & PSP_CTRL_DOWN) pause_sel = (pause_sel + 1) % 3;
@@ -822,6 +820,13 @@ if (hit_marker > 0) hit_marker--;
 if (msg_timer > 0) msg_timer--;
 if (uber_timer > 0) uber_timer--;
 if (recoil > 0.0f) { recoil -= 0.08f; if (recoil < 0.0f) recoil = 0.0f; }
+if (setup_timer > 0) {
+setup_timer--;
+if (setup_timer == 0) {
+strcpy(hud_msg, "ROUND STARTED! GATES OPEN!");
+msg_timer = 90;
+}
+}
 if (player_class == 9) {
 if (cloak_active) {
 cloak_energy--;
@@ -833,37 +838,48 @@ respawn_timer--;
 if (respawn_timer == 0) {
 hp = max_hp; clip = get_class_clip(player_class); reserve = get_class_res(player_class);
 metal = 200; pda_open = 0; cloak_active = 0; cloak_energy = 100; uber_timer = 0;
+sniper_zoom = 0; crouched = 0; jump_count = 0;
 px = (team == 1) ? spawn_blu_x : spawn_red_x;
 pz = (team == 1) ? spawn_blu_z : spawn_red_z;
 yaw = (team == 1) ? spawn_blu_yaw : spawn_red_yaw;
 py = 0.0f; vy = 0.0f;
 }
 } else {
-float look_spd = 0.055f;
-if (pad.Buttons & PSP_CTRL_SQUARE)   yaw += look_spd;
-if (pad.Buttons & PSP_CTRL_CIRCLE)   yaw -= look_spd;
-if (pad.Buttons & PSP_CTRL_TRIANGLE) pitch += look_spd * 0.7f;
-if (pad.Buttons & PSP_CTRL_CROSS)    pitch -= look_spd * 0.7f;
-if (pitch > 1.1f) pitch = 1.1f;
-if (pitch < -1.1f) pitch = -1.1f;
 float ax = ((float)pad.Lx - 128.0f) / 128.0f;
 float ay = ((float)pad.Ly - 128.0f) / 128.0f;
 if (fabsf(ax) < 0.18f) ax = 0.0f;
 if (fabsf(ay) < 0.18f) ay = 0.0f;
+float look_spd = (player_class == 8 && sniper_zoom) ? 0.025f : 0.060f;
+yaw -= ax * look_spd;
+pitch -= ay * look_spd * 0.75f;
+if (pitch > 1.1f) pitch = 1.1f;
+if (pitch < -1.1f) pitch = -1.1f;
+if (pressed & PSP_CTRL_DOWN) crouched = !crouched;
+float move_f = 0.0f, move_r = 0.0f;
+if (pad.Buttons & PSP_CTRL_TRIANGLE) move_f += 1.0f;
+if (pad.Buttons & PSP_CTRL_CROSS)    move_f -= 1.0f;
+if (pad.Buttons & PSP_CTRL_CIRCLE)   move_r += 1.0f;
+if (pad.Buttons & PSP_CTRL_SQUARE)   move_r -= 1.0f;
 float fx = -sinf(yaw), fz = -cosf(yaw);
 float rx = cosf(yaw),  rz = -sinf(yaw);
-float spd = get_class_spd(player_class) * (player_has_intel ? 0.85f : 1.0f);
-float dx = (fx * (-ay) + rx * ax) * spd;
-float dz = (fz * (-ay) + rz * ax) * spd;
+float spd = get_class_spd(player_class) * (player_has_intel ? 0.85f : 1.0f) * (crouched ? 0.55f : 1.0f);
+float dx = (fx * move_f + rx * move_r) * spd;
+float dz = (fz * move_f + rz * move_r) * spd;
+float body_h = crouched ? 1.15f : 1.75f;
 if (dx != 0.0f || dz != 0.0f) walk_bob += 0.22f;
-if (!check_collision(px + dx, py, pz, 0.42f, 1.75f, team, NULL)) px += dx;
-if (!check_collision(px, py, pz + dz, 0.42f, 1.75f, team, NULL)) pz += dz;
-if ((pressed & PSP_CTRL_UP) && on_ground) { vy = 0.21f; on_ground = 0; }
+if (!check_collision(px + dx, py, pz, 0.42f, body_h, team, NULL)) px += dx;
+if (!check_collision(px, py, pz + dz, 0.42f, body_h, team, NULL)) pz += dz;
+int max_jumps = (player_class == 1) ? 2 : 1;
+if ((pressed & PSP_CTRL_UP) && jump_count < max_jumps) {
+vy = (jump_count == 1) ? 0.23f : 0.21f;
+on_ground = 0;
+jump_count++;
+}
 vy -= 0.011f;
 py += vy;
 float ground_y = 0.0f;
-check_collision(px, py, pz, 0.42f, 1.75f, team, &ground_y);
-if (py <= ground_y) { py = ground_y; vy = 0.0f; on_ground = 1; }
+check_collision(px, py, pz, 0.42f, body_h, team, &ground_y);
+if (py <= ground_y) { py = ground_y; vy = 0.0f; on_ground = 1; jump_count = 0; }
 if (py < -3.5f) { hp = 0; p_deaths++; respawn_timer = 90; strcpy(hud_msg, "FELL OUT OF WORLD"); msg_timer = 90; }
 if (pressed & PSP_CTRL_LTRIGGER) {
 if (player_class == 6) {
@@ -875,6 +891,8 @@ if (uber_charge >= 100 && uber_timer == 0) {
 uber_charge = 0; uber_timer = 540;
 strcpy(hud_msg, "UBERCHARGE ACTIVATED (9 SEC)!"); msg_timer = 110;
 }
+} else if (player_class == 8) {
+sniper_zoom = !sniper_zoom;
 } else if (player_class == 9) {
 if (!cloak_active && cloak_energy > 15) {
 cloak_active = 1; strcpy(hud_msg, "CLOAK ENGAGED"); msg_timer = 60;
@@ -883,7 +901,7 @@ cloak_active = 0; strcpy(hud_msg, "UNCLOAKED"); msg_timer = 60;
 }
 }
 }
-if ((pressed & PSP_CTRL_DOWN) && reload_timer == 0 && reserve > 0 && clip < get_class_clip(player_class)) reload_timer = 45;
+if ((pressed & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) && reload_timer == 0 && reserve > 0 && clip < get_class_clip(player_class)) reload_timer = 45;
 if (reload_timer > 0) {
 reload_timer--;
 if (reload_timer == 0) {
@@ -934,19 +952,20 @@ if (cloak_active) { cloak_active = 0; strcpy(hud_msg, "UNCLOAKED ON ATTACK"); ms
 recoil = 1.0f;
 fire_cd = (player_class == 3) ? 3 : ((player_class == 5) ? 5 : ((player_class == 1 || player_class == 6) ? 24 : 32));
 if (player_class == 2 || player_class == 4) {
+float eye_h = crouched ? 0.90f : 1.35f;
 for (int r = 0; r < 12; r++) if (!AT(rockets, r).active) {
-AT(rockets, r) = (Rocket){ px + fx * 0.6f, py + 1.35f, pz + fz * 0.6f, fx * 0.48f, sinf(pitch) * 0.48f, fz * 0.48f, 1, team };
+AT(rockets, r) = (Rocket){ px + fx * 0.6f, py + eye_h, pz + fz * 0.6f, fx * 0.48f, sinf(pitch) * 0.48f, fz * 0.48f, 1, team };
 break;
 }
 } else {
-float max_r = (player_class == 9) ? 2.3f : ((player_class == 3) ? 7.5f : 42.0f);
+float max_r = (player_class == 9) ? 2.3f : ((player_class == 3) ? 7.5f : 52.0f);
 for (int b = 3; b < 7; b++) if (!AT(bots, b).dead_timer) {
 float bdx = AT(bots, b).x - px, bdz = AT(bots, b).z - pz;
 float dist = dist_2d(bdx, bdz);
 if (dist < max_r && dist > 0.1f) {
 float dot = (bdx / dist) * fx + (bdz / dist) * fz;
-if (dot > ((player_class == 9) ? 0.68f : 0.94f)) {
-int dmg = (player_class == 9) ? (backstab_ready ? 999 : 40) : ((player_class == 8) ? 75 : ((player_class == 3 || player_class == 5) ? 12 : 36));
+if (dot > ((player_class == 9) ? 0.68f : ((player_class == 8 && sniper_zoom) ? 0.98f : 0.94f))) {
+int dmg = (player_class == 9) ? (backstab_ready ? 999 : 40) : ((player_class == 8) ? (sniper_zoom ? 150 : 65) : ((player_class == 3 || player_class == 5) ? 12 : 36));
 AT(bots, b).hp -= dmg; hit_marker = 12;
 if (AT(bots, b).hp <= 0) {
 AT(bots, b).dead_timer = 150; AT(bots, b).has_intel = 0; AT(bots, b).deaths++;
@@ -985,7 +1004,8 @@ float e_ix = (team == 1) ? intel_red_x : intel_blu_x;
 float e_iz = (team == 1) ? intel_red_z : intel_blu_z;
 float h_ix = (team == 1) ? intel_blu_x : intel_red_x;
 float h_iz = (team == 1) ? intel_blu_z : intel_red_z;
-int team_has_intel = player_has_intel || AT(bots, 0).has_intel || AT(bots, 1).has_intel || AT(bots, 2).has_intel;
+int team_has_intel = player_has_intel;
+for (int b = 0; b < 7; b++) if (AT(bots, b).team == team && AT(bots, b).has_intel) team_has_intel = 1;
 if (!team_has_intel && fabsf(px - e_ix) < 1.3f && fabsf(pz - e_iz) < 1.3f) {
 player_has_intel = 1; strcpy(hud_msg, "YOU TOOK THE ENEMY INTEL!"); msg_timer = 90;
 }
@@ -1042,7 +1062,13 @@ if (bot->team == 1) blu_caps++; else red_caps++;
 } else {
 tx = (bot->team == 1) ? intel_red_x : intel_blu_x;
 tz = (bot->team == 1) ? intel_red_z : intel_blu_z;
-if (fabsf(bot->x - tx) < 1.4f && fabsf(bot->z - tz) < 1.4f) bot->has_intel = 1;
+int already_taken = (team == bot->team && player_has_intel);
+for (int k = 0; k < 7; k++) if (AT(bots, k).team == bot->team && AT(bots, k).has_intel) already_taken = 1;
+if (!already_taken && fabsf(bot->x - tx) < 1.4f && fabsf(bot->z - tz) < 1.4f) {
+bot->has_intel = 1;
+strcpy(hud_msg, (bot->team == team) ? "ALLY TOOK ENEMY INTEL!" : "ENEMY TOOK YOUR INTEL!");
+msg_timer = 80;
+}
 }
 }
 float bdx = tx - bot->x, bdz = tz - bot->z;
@@ -1078,6 +1104,21 @@ break;
 }
 }
 }
+if (blu_caps >= 3 || red_caps >= 3) {
+int win = ((blu_caps >= 3 && team == 1) || (red_caps >= 3 && team == 2));
+strcpy(hud_msg, win ? "VICTORY! 3 CAPTURES!" : "DEFEAT! ENEMY 3 CAPTURES!");
+msg_timer = 180;
+blu_caps = 0; red_caps = 0; player_has_intel = 0; setup_timer = 1800;
+px = (team == 1) ? spawn_blu_x : spawn_red_x;
+pz = (team == 1) ? spawn_blu_z : spawn_red_z;
+py = 0.0f; vy = 0.0f;
+for (int b = 0; b < 7; b++) {
+AT(bots, b).has_intel = 0; AT(bots, b).wp = 0;
+AT(bots, b).x = (AT(bots, b).team == 1) ? spawn_blu_x : spawn_red_x;
+AT(bots, b).z = (AT(bots, b).team == 1) ? spawn_blu_z : spawn_red_z;
+AT(bots, b).y = 0.0f;
+}
+}
 for (int r = 0; r < 12; r++) {
 if (!AT(rockets, r).active) continue;
 AT(rockets, r).x += AT(rockets, r).vx; AT(rockets, r).y += AT(rockets, r).vy; AT(rockets, r).z += AT(rockets, r).vz;
@@ -1087,6 +1128,23 @@ if (hit || fabsf(AT(rockets, r).x) > 35.0f || fabsf(AT(rockets, r).z) > 55.0f) {
 AT(rockets, r).active = 0;
 for (int e = 0; e < 10; e++) if (AT(explosions, e).timer == 0) {
 AT(explosions, e) = (Explosion){ AT(rockets, r).x, AT(rockets, r).y, AT(rockets, r).z, 12 }; break;
+}
+if (player_class == 2 && respawn_timer == 0) {
+float rdx = px - AT(rockets, r).x;
+float rdy = (py + 0.8f) - AT(rockets, r).y;
+float rdz = pz - AT(rockets, r).z;
+float rdist = sqrtf(rdx * rdx + rdy * rdy + rdz * rdz);
+if (rdist < 3.6f) {
+float boost = (3.6f - rdist) / 3.6f;
+vy = 0.26f + boost * 0.22f;
+on_ground = 0; jump_count = 1;
+float push_x = (rdx / (rdist + 0.1f)) * boost * 0.65f;
+float push_z = (rdz / (rdist + 0.1f)) * boost * 0.65f;
+if (!check_collision(px + push_x, py + 0.2f, pz, 0.42f, 1.75f, team, NULL)) px += push_x;
+if (!check_collision(px, py + 0.2f, pz + push_z, 0.42f, 1.75f, team, NULL)) pz += push_z;
+hp -= (int)(18.0f * boost);
+if (hp < 1) hp = 1;
+}
 }
 for (int b = 3; b < 7; b++) if (!AT(bots, b).dead_timer && dist_2d(AT(bots, b).x - AT(rockets, r).x, AT(bots, b).z - AT(rockets, r).z) < 3.0f) {
 AT(bots, b).hp -= 65; hit_marker = 12;
@@ -1098,17 +1156,18 @@ for (int e = 0; e < 10; e++) if (AT(explosions, e).timer > 0) AT(explosions, e).
 }
 }
 sceGuStart(GU_DIRECT, dList);
-vbuf_offset = 0;
 if (state == 4) {
 unsigned int sky = (current_map == 2) ? 0xFF3A2820 : 0xFFA88868;
-sceGuClearColor(sky); sceGuClearDepth(65535);
+sceGuClearColor(sky); sceGuClearDepth(0);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuEnable(GU_DEPTH_TEST);
+float fov = (player_class == 8 && sniper_zoom) ? 24.0f : 65.0f;
+float eye_y = crouched ? 0.95f : 1.55f;
 sceGumMatrixMode(GU_PROJECTION); sceGumLoadIdentity();
-sceGumPerspective(65.0f, 480.0f / 272.0f, 0.2f, 120.0f);
+sceGumPerspective(fov, 480.0f / 272.0f, 0.2f, 120.0f);
 sceGumMatrixMode(GU_VIEW); sceGumLoadIdentity();
 sceGumRotateX(-pitch); sceGumRotateY(-yaw);
-ScePspFVector3 cam = { -px, -(py + 1.55f), -pz };
+ScePspFVector3 cam = { -px, -(py + eye_y), -pz };
 sceGumTranslate(&cam);
 sceGumMatrixMode(GU_MODEL); sceGumLoadIdentity();
 for (int i = 0; i < map_count; i++) draw_3d_box(AT(map_boxes, i).x, AT(map_boxes, i).y, AT(map_boxes, i).z, AT(map_boxes, i).sx, AT(map_boxes, i).sy, AT(map_boxes, i).sz, AT(map_boxes, i).ct, AT(map_boxes, i).cs);
@@ -1157,24 +1216,48 @@ float s = (13 - AT(explosions, e).timer) * 0.22f;
 draw_3d_box(AT(explosions, e).x, AT(explosions, e).y, AT(explosions, e).z, s, s, s, 0xAA3399FF, 0xAA1144EE);
 }
 sceGuClear(GU_DEPTH_BUFFER_BIT);
-if (respawn_timer == 0) draw_viewmodel(player_class, team, walk_bob, recoil, pda_open, cloak_active);
+if (respawn_timer == 0) draw_viewmodel(player_class, team, walk_bob, recoil, pda_open, cloak_active, sniper_zoom);
 sceGuDisable(GU_DEPTH_TEST);
-if (uber_timer > 0) draw_box_outline(2, 2, 476, 268, (team == 1) ? 0xFFFFCC44 : 0xFF4444FF);
-if (cloak_active) draw_box_outline(2, 2, 476, 268, 0x88CCCCCC);
+if (player_class == 8 && sniper_zoom && respawn_timer == 0) {
+draw_rect(0, 0, 124, 272, 0xFF050505);
+draw_rect(356, 0, 124, 272, 0xFF050505);
+draw_rect(124, 0, 232, 20, 0xFF050505);
+draw_rect(124, 252, 232, 20, 0xFF050505);
+for (int sy = 20; sy < 252; sy += 2) {
+float dy = (float)(sy - 136);
+float dx = sqrtf(116.0f * 116.0f - dy * dy);
+int x_l = 240 - (int)dx;
+int x_r = 240 + (int)dx;
+if (x_l > 124) draw_rect(124, sy, x_l - 124, 2, 0xFF050505);
+if (x_r < 356) draw_rect(x_r, sy, 356 - x_r, 2, 0xFF050505);
+}
+draw_rect(124, 136, 232, 1, 0xAA000000);
+draw_rect(240, 20, 1, 232, 0xAA000000);
+draw_rect(238, 134, 5, 5, (team == 1) ? 0xFFFF8822 : 0xFF2222FF);
+} else {
 draw_rect(238, 132, 4, 8, hit_marker ? 0xFF2222FF : COL_WHITE);
 draw_rect(236, 134, 8, 4, hit_marker ? 0xFF2222FF : COL_WHITE);
+}
+if (uber_timer > 0) draw_box_outline(2, 2, 476, 268, (team == 1) ? 0xFFFFCC44 : 0xFF4444FF);
+if (cloak_active) draw_box_outline(2, 2, 476, 268, 0x88CCCCCC);
+if (setup_timer > 0) {
+int sec = (setup_timer + 59) / 60;
+draw_panel(190, 6, 100, 18, COL_PANEL2);
+sprintf(buf, "SETUP  0:%02d", sec);
+draw_text_centered(190, 100, 11, buf, COL_ORANGE, 1);
+}
 draw_panel(8, 224, 118, 40, (team == 1) ? 0xDD6A4224 : 0xDD24246A);
 draw_rect(18, 232, 10, 24, (hp < 50) ? 0xFF2222EE : 0xFFEEEEEE);
 draw_rect(11, 239, 24, 10, (hp < 50) ? 0xFF2222EE : 0xFFEEEEEE);
 sprintf(buf, "%d", hp);
 draw_text_centered(38, 84, 230, buf, (hp < 50) ? 0xFF3333FF : COL_WHITE, 1);
-draw_text_centered(38, 84, 247, get_class_short(player_class), COL_CREAM, 1);
+draw_text_centered(38, 84, 247, crouched ? "CROUCHED" : get_class_short(player_class), COL_CREAM, 1);
 draw_panel(182, 244, 116, 20, COL_PANEL2);
 draw_rect(188, 248, 28, 12, COL_BLU);
 draw_rect(264, 248, 28, 12, COL_RED);
 sprintf(buf, "%d", blu_caps); draw_text_centered(188, 28, 251, buf, COL_WHITE, 1);
 sprintf(buf, "%d", red_caps); draw_text_centered(264, 28, 251, buf, COL_WHITE, 1);
-draw_text_centered(216, 48, 251, "CTF", COL_CREAM, 1);
+draw_text_centered(216, 48, 251, "CTF (3)", COL_CREAM, 1);
 draw_panel(340, 224, 132, 40, (team == 1) ? 0xDD6A4224 : 0xDD24246A);
 if (player_class == 6) {
 sprintf(buf, "%d/%d  MTL:%d", clip, reserve, metal);
@@ -1184,6 +1267,10 @@ draw_text_centered(340, 132, 247, sentry_active ? "SENTRY: READY" : "L: BLUEPRIN
 sprintf(buf, "UBER: %d%%", uber_charge);
 draw_text_centered(340, 132, 230, buf, (uber_charge >= 100 || uber_timer > 0) ? 0xFF44EEFF : COL_WHITE, 1);
 draw_text_centered(340, 132, 247, uber_timer > 0 ? "INVULNERABLE!" : (healing_target >= 0 ? "HEALING ALLY" : "R: HEAL ALLY"), COL_CREAM, 1);
+} else if (player_class == 8) {
+sprintf(buf, "%d / %d", clip, reserve);
+draw_text_centered(340, 132, 230, buf, COL_WHITE, 1);
+draw_text_centered(340, 132, 247, sniper_zoom ? "SCOPE: ON (L)" : "L: SNIPER SCOPE", COL_CREAM, 1);
 } else if (player_class == 9) {
 sprintf(buf, "CLOAK: %d%%", cloak_energy);
 draw_text_centered(340, 132, 230, buf, cloak_active ? 0xFF44EEFF : COL_WHITE, 1);
@@ -1222,10 +1309,10 @@ r_row++;
 draw_panel(32, 178, 416, 64, COL_PANEL2);
 sprintf(buf, "Kills: %d   Deaths: %d   Captures: %d/%d", p_kills, p_deaths, blu_caps, red_caps);
 draw_text_gu(42, 190, buf, COL_CREAM, 1);
-draw_text_gu(42, 210, "Server: TF2 PSP Local 4v4 Match", COL_GRAY, 1);
+draw_text_gu(42, 210, "Server: TF2 PSP Local 4v4 (First to 3)", COL_GRAY, 1);
 } else {
 if (backstab_ready && player_class == 9) draw_text_centered(0, 480, 152, "[ BACKSTAB READY ]", 0xFF3333FF, 1);
-if (msg_timer > 0) draw_text_centered(0, 480, 20, hud_msg, COL_ORANGE, 1);
+if (msg_timer > 0) draw_text_centered(0, 480, 28, hud_msg, COL_ORANGE, 1);
 if (respawn_timer > 0) draw_text_centered(0, 480, 110, "RESPAWNING...", 0xFF3333FF, 1);
 if (paused) {
 draw_panel(160, 75, 160, 120, COL_PANEL);
@@ -1244,10 +1331,10 @@ draw_tf_button(268, 10, 124, 24, "FIND A GAME", menu_drawer == 0 && top_sel == 0
 draw_tf_button(400, 10, 66,  24, "QUIT",        menu_drawer == 0 && top_sel == 1, COL_DARK);
 draw_panel(16, 54, 210, 120, COL_PANEL);
 draw_text_gu(26, 66, "LATEST UPDATE", COL_CREAM, 1);
-draw_text_gu(26, 88,  "- Classic TF2 Crisp GUI", COL_GRAY, 1);
-draw_text_gu(26, 106, "- 9 Classes & 3D Viewmodels", COL_GRAY, 1);
-draw_text_gu(26, 124, "- 4v4 Bots & CTF Maps", COL_GRAY, 1);
-draw_text_gu(26, 142, "- Real Class Playtime Stats", COL_GRAY, 1);
+draw_text_gu(26, 88,  "- 3D Maps & Class Models", COL_GRAY, 1);
+draw_text_gu(26, 106, "- Double Jump & Rocket Jump", COL_GRAY, 1);
+draw_text_gu(26, 124, "- Sniper Scope & Crouch", COL_GRAY, 1);
+draw_text_gu(26, 142, "- 30s Setup & First to 3 CTF", COL_GRAY, 1);
 if (menu_drawer == 1) {
 draw_panel(242, 54, 224, 150, COL_PANEL2);
 draw_text_centered(242, 224, 68, "SELECT GAME MODE", COL_CREAM, 1);
@@ -1332,11 +1419,11 @@ draw_text_gu(224, 84, get_class_name(char_sel), COL_ORANGE, 1);
 sprintf(buf, "HP: %d", get_class_hp(char_sel));
 draw_text_gu(224, 106, buf, COL_WHITE, 1);
 draw_text_gu(224, 130, get_class_tip(char_sel), COL_CREAM, 1);
-draw_text_gu(224, 162, "Analog: Move | [] O /\ X: Look", COL_GRAY, 1);
-draw_text_gu(224, 180, "R: Fire/Heal | L: Ability", COL_GRAY, 1);
+draw_text_gu(224, 162, "Stick: Look | [] O A X: Move", COL_GRAY, 1);
+draw_text_gu(224, 180, "Up: Jump | Down: Crouch | L/R", COL_GRAY, 1);
 draw_tf_button(318, 224, 136, 26, "DEPLOY (X)", 1, COL_GREEN);
 sceGuEnable(GU_DEPTH_TEST);
-sceGuClearDepth(65535);
+sceGuClearDepth(0);
 sceGuClear(GU_DEPTH_BUFFER_BIT);
 sceGumMatrixMode(GU_PROJECTION); sceGumLoadIdentity();
 sceGumPerspective(50.0f, 480.0f / 272.0f, 0.2f, 20.0f);
