@@ -1,373 +1,311 @@
 #include <pspkernel.h>
 #include <pspdisplay.h>
+#include <pspdebug.h>
+#include <pspctrl.h>
 #include <pspgu.h>
 #include <pspgum.h>
-#include <pspctrl.h>
-#include <stdlib.h>
-#include <malloc.h>
-#include <string.h>
+#include <psprtc.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <math.h>
 
-PSP_MODULE_INFO("TF2_PSP", 0, 1, 0);
+PSP_MODULE_INFO("TF2_PSP", 0, 1, 1);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 
-#define BUF_WIDTH 512
-#define SCR_WIDTH 480
-#define SCR_HEIGHT 272
+#define BUF_W 512
+#define SCR_W 480
+#define SCR_H 272
 
-#define COL_WHITE   0xFFFFFFFF
-#define COL_CREAM   0xFFD8E6EE
-#define COL_GRAY    0xFFAAAAAA
-#define COL_DARK    0xFF23201E
-#define COL_PANEL   0xEE2B2724
-#define COL_PANEL2  0xEE1E1B19
-#define COL_BORDER  0xFF5A534C
-#define COL_ORANGE  0xFF286ED6
-#define COL_GREEN   0xFF3E8E46
-#define COL_BLU     0xFFD07030
-#define COL_RED     0xFF3535D0
-#define COL_BOARD   0xFF2D4635
+static unsigned int __attribute__((aligned(16))) list[262144];
 
-#define AT(ptr, idx) (*((ptr) + (idx)))
+#define STATE_TITLE 0
+#define STATE_HELP 1
+#define STATE_SETUP 2
+#define STATE_PLAYING 3
+#define STATE_PAUSE 4
 
-typedef struct { unsigned int color; short x, y, z; } ColorVertex;
-typedef struct { unsigned int color; float x, y, z; } Vertex3D;
-typedef struct { float x, y, z, sx, sy, sz; unsigned int ct, cs; int gate_team; } MapBox;
-typedef struct { float x, y, z; int timer; } PickupBox;
-typedef struct { float x, y, z, vx, vy, vz; int active, team; } Rocket;
-typedef struct { float x, y, z; int timer; } Explosion;
-typedef struct { float x, y, z; int team, cd; } Locker;
+#define MAX_BLOCKS 160
+#define MAX_BOTS 16
+#define MAX_PROJ 40
+#define MAX_TRACERS 32
+
+#define COL_PANEL 0xEE181B20
+#define COL_PANEL_DARK 0xF5111317
+#define COL_BORDER 0xFF454C59
+#define COL_ORANGE 0xFF2882F0
+#define COL_GOLD 0xFF44C8FF
+#define COL_WHITE 0xFFF2F2F2
+#define COL_TEXT_DIM 0xFFA0A8B8
+#define COL_GREEN 0xFF44CC55
+#define COL_RED_DARK 0xFF222277
+#define COL_BLU_DARK 0xFF772222
+
+#define AT(ptr, idx) ((ptr) + (idx))
+
 typedef struct {
-    int active, team, cls, hp, max_hp;
-    int dead_timer, fire_cd, has_intel, wp, role, kills, deaths, score;
-    float x, y, z, yaw, walk, stuck_timer, last_x, last_z;
-    const char* name;
+    unsigned int color;
+    short x, y, z;
+} ColorVertex;
+
+typedef struct {
+    unsigned int color;
+    float x, y, z;
+} Vertex3D;
+
+typedef struct {
+    float cx, cy, cz;
+    float sx, sy, sz;
+    unsigned int col_top, col_side;
+    int solid;
+} MapBlock;
+
+typedef struct {
+    int team, cls;
+    int hp, max_hp;
+    float x, y, z, yaw;
+    int shoot_cd, respawn_timer, hurt_flash;
+    float walk_phase;
+    int has_intel;
+    float strafe_dir;
+    int stuck_timer;
+    float spin_angle;
+    int is_sniper_camp;
 } Bot;
 
-MapBox* map_boxes = NULL;
-int map_count = 0;
-PickupBox* ammo_boxes = NULL;
-PickupBox* health_boxes = NULL;
-Rocket* rockets = NULL;
-Explosion* explosions = NULL;
-Locker* lockers = NULL;
-Bot* bots = NULL;
-int current_map = 0;
-int setup_timer = 0;
+typedef struct {
+    int active;
+    float x, y, z;
+    float vx, vy, vz;
+    int team, type, life, owner_idx;
+} Projectile;
 
-float spawn_blu_x = -10.5f, spawn_blu_z = -28.0f, spawn_blu_yaw = -1.5708f;
-float spawn_red_x = 10.5f, spawn_red_z = 28.0f, spawn_red_yaw = 1.5708f;
-float gate_blu_x = -5.0f, gate_blu_z = -28.0f;
-float gate_red_x = 5.0f, gate_red_z = 28.0f;
-float intel_blu_x = 8.0f, intel_blu_y = 1.18f, intel_blu_z = -38.0f;
-float intel_red_x = -8.0f, intel_red_y = 1.18f, intel_red_z = 38.0f;
+typedef struct {
+    float x0, y0, z0;
+    float x1, y1, z1;
+    unsigned int color;
+    int life;
+} Tracer;
 
-void add_box(float x, float y, float z, float sx, float sy, float sz, unsigned int ct, unsigned int cs, int gate_team) {
-    if (map_count >= 170 || !map_boxes) return;
-    MapBox* b = map_boxes + map_count++;
-    b->x = x; b->y = y; b->z = z; b->sx = sx; b->sy = sy; b->sz = sz; b->ct = ct; b->cs = cs; b->gate_team = gate_team;
+typedef struct {
+    const char* name;
+    const char* role;
+    const char* weapon;
+    const char* perk;
+    int max_hp;
+    int max_ammo;
+    float speed;
+    int damage;
+    int fire_rate;
+} ClassDef;
+
+static const ClassDef CLASSES[9] = {
+    { "SCOUT",    "OFFENSE", "SCATTERGUN",      "DOUBLE SPEED & AGILITY", 125,  6, 0.145f, 54, 24 },
+    { "SOLDIER",  "OFFENSE", "ROCKET LAUNCHER", "SPLASH DAMAGE ROCKETS",  200,  4, 0.095f, 95, 34 },
+    { "PYRO",     "OFFENSE", "FLAMETHROWER",    "CLOSE RANGE BURN",       175, 200, 0.110f, 14, 4 },
+    { "DEMOMAN",  "DEFENSE", "GRENADE LAUNCHER","ARCING EXPLOSIVE PIPES", 175,  4, 0.102f, 100, 30 },
+    { "HEAVY",    "DEFENSE", "MINIGUN (SASHA)", "HOLD L: SPIN | R: FIRE", 300, 200, 0.082f, 14, 4 },
+    { "ENGINEER", "DEFENSE", "SHOTGUN & PDA",   "LEFT: PDA | RIGHT: SENTRY",125, 6, 0.105f, 48, 26 },
+    { "MEDIC",    "SUPPORT", "MEDI GUN",        "R: HEAL ALLY | L: UBER", 150, 100, 0.114f, 12, 5 },
+    { "SNIPER",   "SUPPORT", "SNIPER RIFLE",    "L: SCOPE ZOOM HEADSHOT", 125, 25, 0.105f, 75, 42 },
+    { "SPY",      "SUPPORT", "BUTTERFLY KNIFE", "L: CLOAK | BACKSTAB 500",125,  6, 0.114f, 45, 22 }
+};
+
+const ClassDef* get_class_def(int cls) {
+    if (cls < 1 || cls > 9) cls = 1;
+    return CLASSES + (cls - 1);
 }
 
-void set_pickup_pair(int i, float ax, float ay, float az, float hx, float hy, float hz) {
-    AT(ammo_boxes, i) = (PickupBox){ ax, ay, az, 0 };
-    AT(health_boxes, i) = (PickupBox){ hx, hy, hz, 0 };
+int running = 1;
+int game_state = STATE_TITLE;
+int title_cursor = 0;
+int setup_row = 0;
+int pause_cursor = 0;
+int setup_from_pause = 0;
+int match_initialized = 0;
+
+int selected_map = 1;
+int selected_team = 1;
+int selected_class = 1;
+
+MapBlock blocks[MAX_BLOCKS];
+int num_blocks = 0;
+Bot bots[MAX_BOTS];
+Projectile projs[MAX_PROJ];
+Tracer tracers[MAX_TRACERS];
+
+float map_half_w = 34.0f;
+float map_half_d = 14.0f;
+float spawn_x = 29.0f;
+float red_intel_home_x = -25.0f, red_intel_home_z = -9.5f;
+float blu_intel_home_x =  25.0f, blu_intel_home_z = -9.5f;
+
+float red_intel_x = -25.0f, red_intel_z = -9.5f;
+float blu_intel_x =  25.0f, blu_intel_z = -9.5f;
+int red_intel_state = 0;
+int blu_intel_state = 0;
+int red_caps = 0, blu_caps = 0;
+int match_timer = 15 * 60 * 60;
+
+float player_x = -26.0f, player_y = 0.0f, player_z = 0.0f;
+float player_vy = 0.0f;
+float player_yaw = -1.57f, player_pitch = 0.0f;
+int player_hp = 125, player_max_hp = 125;
+int player_ammo = 6, player_max_ammo = 6;
+int player_dead = 0, respawn_timer = 0;
+int shoot_cd = 0, reload_timer = 0;
+float walk_bob = 0.0f, recoil_anim = 0.0f, cam_shake = 0.0f;
+int hitmarker_timer = 0;
+int has_enemy_intel = 0;
+int show_scoreboard = 0;
+int spec_idx = 0;
+
+int player_kills = 0, player_deaths = 0, player_captures = 0;
+
+float minigun_spin = 0.0f;
+float minigun_angle = 0.0f;
+int sniper_zoom = 0;
+int cloak_active = 0;
+float uber_charge = 0.0f;
+int uber_active = 0;
+
+int engi_metal = 200;
+int pda_open = 0;
+int sentry_active = 0, sentry_team = 1, sentry_hp = 150, sentry_cd = 0;
+float sentry_x = 0.0f, sentry_y = 0.0f, sentry_z = 0.0f, sentry_yaw = 0.0f;
+
+int exit_callback(int arg1, int arg2, void* common) {
+    (void)arg1; (void)arg2; (void)common;
+    running = 0;
+    return 0;
 }
 
-void set_locker(int i, float x, float y, float z, int team) {
-    AT(lockers, i) = (Locker){ x, y, z, team, 0 };
+int callback_thread(SceSize args, void* argp) {
+    (void)args; (void)argp;
+    int cbid = sceKernelCreateCallback("Exit Callback", exit_callback, NULL);
+    sceKernelRegisterExitCallback(cbid);
+    sceKernelSleepThreadCB();
+    return 0;
 }
 
-void build_turbine_map() {
-    map_count = 0;
-    unsigned int flr = 0xFF686868, w_neu = 0xFF8A8E94, w_blu = 0xFF9A6848, w_red = 0xFF48489A;
-    unsigned int ceil_c = 0xFF4A4D52, turb_t = 0xFF50555C, turb_s = 0xFF35383D, met = 0xFF7A828A;
-    unsigned int gate_b = 0xCCFF8822, gate_r = 0xCC2233FF;
-    spawn_blu_x = -10.5f; spawn_blu_z = -28.0f; spawn_blu_yaw = -1.5708f;
-    spawn_red_x = 10.5f;  spawn_red_z = 28.0f;  spawn_red_yaw = 1.5708f;
-    gate_blu_x = -5.0f;   gate_blu_z = -28.0f;
-    gate_red_x = 5.0f;    gate_red_z = 28.0f;
-    intel_blu_x = 8.0f;   intel_blu_y = 1.18f;  intel_blu_z = -38.0f;
-    intel_red_x = -8.0f;  intel_red_y = 1.18f;  intel_red_z = 38.0f;
-
-    add_box(0, -0.5f, 0, 28, 1, 32, flr, w_neu, 0);
-    add_box(0, 9.5f, 0, 28, 1, 32, ceil_c, ceil_c, 0);
-    add_box(-14.5f, 4.5f, 0, 1, 10, 32, w_neu, w_neu, 0);
-    add_box(14.5f, 4.5f, 0, 1, 10, 32, w_neu, w_neu, 0);
-    add_box(-5.5f, 2.2f, -4.5f, 3.6f, 4.4f, 3.6f, turb_t, turb_s, 0);
-    add_box(-5.5f, 2.2f, -4.5f, 4.4f, 4.0f, 2.4f, turb_t, turb_s, 0);
-    add_box(-5.5f, 2.2f, -4.5f, 2.4f, 4.0f, 4.4f, turb_t, turb_s, 0);
-    add_box(5.5f, 2.2f, 4.5f, 3.6f, 4.4f, 3.6f, turb_t, turb_s, 0);
-    add_box(5.5f, 2.2f, 4.5f, 4.4f, 4.0f, 2.4f, turb_t, turb_s, 0);
-    add_box(5.5f, 2.2f, 4.5f, 2.4f, 4.0f, 4.4f, turb_t, turb_s, 0);
-    add_box(-11.5f, 2.8f, 0, 5, 0.4f, 18, met, w_neu, 0);
-    add_box(11.5f, 2.8f, 0, 5, 0.4f, 18, met, w_neu, 0);
-    for (int s = 0; s < 7; s++) {
-        add_box(-11.5f, 0.2f + s * 0.4f, 9.5f + s * 0.7f, 4.5f, 0.4f, 0.8f, met, w_neu, 0);
-        add_box(11.5f, 0.2f + s * 0.4f, -9.5f - s * 0.7f, 4.5f, 0.4f, 0.8f, met, w_neu, 0);
-    }
-    add_box(-9.0f, 1.1f, 6.0f, 2.6f, 2.2f, 4.5f, COL_RED, 0xFF282888, 0);
-    add_box(9.0f, 1.1f, -6.0f, 2.6f, 2.2f, 4.5f, COL_BLU, 0xFF884828, 0);
-    add_box(-9.0f, 4.5f, -16.0f, 10, 9, 1, w_blu, w_blu, 0);
-    add_box(9.0f, 4.5f, -16.0f, 10, 9, 1, w_blu, w_blu, 0);
-    add_box(0.0f, 6.8f, -16.0f, 8, 4.4f, 1, w_blu, w_blu, 0);
-    add_box(-9.0f, 4.5f, 16.0f, 10, 9, 1, w_red, w_red, 0);
-    add_box(9.0f, 4.5f, 16.0f, 10, 9, 1, w_red, w_red, 0);
-    add_box(0.0f, 6.8f, 16.0f, 8, 4.4f, 1, w_red, w_red, 0);
-
-    add_box(0, -0.5f, -29, 28, 1, 26, flr, w_blu, 0);
-    add_box(0, 8.5f, -29, 28, 1, 26, ceil_c, ceil_c, 0);
-    add_box(-14.5f, 4.0f, -29, 1, 9, 26, w_blu, w_blu, 0);
-    add_box(14.5f, 4.0f, -29, 1, 9, 26, w_blu, w_blu, 0);
-    add_box(0, 4.0f, -42.5f, 28, 9, 1, w_blu, w_blu, 0);
-    add_box(-5.0f, 4.0f, -21.0f, 1, 8, 10, w_blu, w_blu, 0);
-    add_box(-5.0f, 6.2f, -28.0f, 1, 3.6f, 4, w_blu, w_blu, 0);
-    add_box(-5.0f, 4.0f, -32.0f, 1, 8, 4, w_blu, w_blu, 0);
-    add_box(-9.5f, 4.0f, -34.0f, 9, 8, 1, w_blu, w_blu, 0);
-    add_box(-5.0f, 2.2f, -28.0f, 0.6f, 4.4f, 4.0f, gate_b, gate_b, 1);
-    add_box(8.0f, 4.0f, -31.0f, 12, 8, 1, w_blu, w_blu, 0);
-    add_box(8.0f, 0.5f, -38.0f, 3.0f, 1.0f, 1.6f, met, w_neu, 0);
-    add_box(8.0f, 0.02f, -38.0f, 5.2f, 0.04f, 3.8f, COL_BLU, COL_DARK, 0);
-
-    add_box(0, -0.5f, 29, 28, 1, 26, flr, w_red, 0);
-    add_box(0, 8.5f, 29, 28, 1, 26, ceil_c, ceil_c, 0);
-    add_box(-14.5f, 4.0f, 29, 1, 9, 26, w_red, w_red, 0);
-    add_box(14.5f, 4.0f, 29, 1, 9, 26, w_red, w_red, 0);
-    add_box(0, 4.0f, 42.5f, 28, 9, 1, w_red, w_red, 0);
-    add_box(5.0f, 4.0f, 21.0f, 1, 8, 10, w_red, w_red, 0);
-    add_box(5.0f, 6.2f, 28.0f, 1, 3.6f, 4, w_red, w_red, 0);
-    add_box(5.0f, 4.0f, 32.0f, 1, 8, 4, w_red, w_red, 0);
-    add_box(9.5f, 4.0f, 34.0f, 9, 8, 1, w_red, w_red, 0);
-    add_box(5.0f, 2.2f, 28.0f, 0.6f, 4.4f, 4.0f, gate_r, gate_r, 2);
-    add_box(-8.0f, 4.0f, 31.0f, 12, 8, 1, w_red, w_red, 0);
-    add_box(-8.0f, 0.5f, 38.0f, 3.0f, 1.0f, 1.6f, met, w_neu, 0);
-    add_box(-8.0f, 0.02f, 38.0f, 5.2f, 0.04f, 3.8f, COL_RED, COL_DARK, 0);
-
-    set_locker(0, -13.4f, 1.1f, -24.0f, 1);
-    set_locker(1, 13.4f, 1.1f, 24.0f, 2);
-    set_pickup_pair(0, -11.5f, 0.35f, 12.5f, -10.1f, 0.35f, 12.5f);
-    set_pickup_pair(1, 11.5f, 0.35f, -12.5f, 10.1f, 0.35f, -12.5f);
-    set_pickup_pair(2, 0.0f, 0.35f, -22.0f, 1.4f, 0.35f, -22.0f);
-    set_pickup_pair(3, 0.0f, 0.35f, 22.0f, -1.4f, 0.35f, 22.0f);
-    set_pickup_pair(4, 5.5f, 0.35f, -38.0f, 5.5f, 0.35f, -36.6f);
-    set_pickup_pair(5, -5.5f, 0.35f, 38.0f, -5.5f, 0.35f, 36.6f);
+int setup_callbacks(void) {
+    int thid = sceKernelCreateThread("update_thread", callback_thread, 0x11, 0xFA0, 0, 0);
+    if (thid >= 0) sceKernelStartThread(thid, 0, 0);
+    return thid;
 }
 
-void build_2fort_map() {
-    map_count = 0;
-    unsigned int dirt = 0xFF4A6075, water = 0xFF886530, wood_t = 0xFF3D5E82, wood_s = 0xFF28405C;
-    unsigned int blu_w = 0xFF9C6A48, red_w = 0xFF48489C, conc = 0xFF787C82, met = 0xFF60666E;
-    unsigned int gate_b = 0xCCFF8822, gate_r = 0xCC2233FF;
-    spawn_blu_x = -11.0f; spawn_blu_z = -25.5f; spawn_blu_yaw = -1.5708f;
-    spawn_red_x = 11.0f;  spawn_red_z = 25.5f;  spawn_red_yaw = 1.5708f;
-    gate_blu_x = -5.5f;   gate_blu_z = -25.5f;
-    gate_red_x = 5.5f;    gate_red_z = 25.5f;
-    intel_blu_x = 8.0f;   intel_blu_y = 1.18f;  intel_blu_z = -38.0f;
-    intel_red_x = -8.0f;  intel_red_y = 1.18f;  intel_red_z = 38.0f;
+void add_block(float cx, float cy, float cz, float sx, float sy, float sz, unsigned int ct, unsigned int cs, int solid) {
+    if (num_blocks >= MAX_BLOCKS) return;
+    MapBlock* b = AT(blocks, num_blocks++);
+    b->cx = cx; b->cy = cy; b->cz = cz;
+    b->sx = sx; b->sy = sy; b->sz = sz;
+    b->col_top = ct; b->col_side = cs;
+    b->solid = solid;
+}
 
-    add_box(0, -1.5f, 0, 32, 1, 20, water, water, 0);
-    add_box(-16.5f, 4.0f, 0, 1, 12, 20, dirt, dirt, 0);
-    add_box(16.5f, 4.0f, 0, 1, 12, 20, dirt, dirt, 0);
-    for (int s = 0; s < 4; s++) {
-        add_box(-11.0f, -0.85f + s * 0.25f, -7.0f - s * 0.7f, 4.0f, 0.3f, 0.8f, conc, conc, 0);
-        add_box(11.0f, -0.85f + s * 0.25f, 7.0f + s * 0.7f, 4.0f, 0.3f, 0.8f, conc, conc, 0);
-    }
-    add_box(0, -0.2f, 0, 6.4f, 0.4f, 20.0f, wood_t, wood_s, 0);
-    add_box(0, 3.2f, 0, 7.0f, 0.4f, 20.0f, wood_t, wood_s, 0);
-    add_box(-3.0f, 1.5f, -6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
-    add_box(-3.0f, 1.5f, 6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
-    add_box(3.0f, 1.5f, -6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
-    add_box(3.0f, 1.5f, 6.0f, 0.4f, 3.0f, 4.0f, wood_s, wood_s, 0);
+void build_selected_map(void) {
+    num_blocks = 0;
+    if (selected_map == 1) {
+        map_half_w = 34.0f; map_half_d = 14.0f;
+        spawn_x = 29.0f;
+        red_intel_home_x = -25.0f; red_intel_home_z = -9.5f;
+        blu_intel_home_x =  25.0f; blu_intel_home_z = -9.5f;
 
-    add_box(0, -0.5f, -27, 32, 1, 34, conc, blu_w, 0);
-    add_box(-16.5f, 4.5f, -27, 1, 11, 34, blu_w, blu_w, 0);
-    add_box(16.5f, 4.5f, -27, 1, 11, 34, blu_w, blu_w, 0);
-    add_box(0, 4.5f, -44.5f, 32, 11, 1, blu_w, blu_w, 0);
-    add_box(-9.5f, 2.0f, -10.5f, 13, 4, 1, blu_w, blu_w, 0);
-    add_box(9.5f, 2.0f, -10.5f, 13, 4, 1, blu_w, blu_w, 0);
-    add_box(0, 3.2f, -12.5f, 32, 0.4f, 4.5f, wood_t, blu_w, 0);
-    add_box(-8.0f, 3.9f, -10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
-    add_box(8.0f, 3.9f, -10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
-    for (int s = 0; s < 8; s++) add_box(12.5f, 0.2f + s * 0.4f, -21.0f + s * 0.7f, 4.0f, 0.4f, 0.8f, wood_t, wood_s, 0);
-    add_box(-11.0f, 4.0f, -20.0f, 12, 8, 1, blu_w, blu_w, 0);
-    add_box(-11.0f, 4.0f, -31.0f, 12, 8, 1, blu_w, blu_w, 0);
-    add_box(-11.0f, 8.2f, -25.5f, 12, 0.6f, 12, wood_t, wood_s, 0);
-    add_box(-5.5f, 4.0f, -22.0f, 1, 8, 4, blu_w, blu_w, 0);
-    add_box(-5.5f, 6.2f, -25.5f, 1, 3.6f, 3, blu_w, blu_w, 0);
-    add_box(-5.5f, 4.0f, -29.0f, 1, 8, 4, blu_w, blu_w, 0);
-    add_box(-5.5f, 2.2f, -25.5f, 0.6f, 4.4f, 3.0f, gate_b, gate_b, 1);
-    add_box(7.0f, 4.0f, -31.0f, 14, 8, 1, blu_w, blu_w, 0);
-    add_box(8.0f, 0.5f, -38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
-    add_box(8.0f, 0.02f, -38.0f, 5.2f, 0.04f, 3.8f, COL_BLU, COL_DARK, 0);
+        add_block(0.0f, -0.25f, 0.0f, 68.0f, 0.5f, 28.0f, 0xFF566068, 0xFF3E464E, 0);
+        add_block(0.0f, -0.22f, 0.0f, 10.0f, 0.52f, 28.0f, 0xFF5E4432, 0xFF423022, 0);
+        add_block(0.0f, 0.05f, 0.0f, 10.4f, 0.14f, 5.4f, 0xFF4E6B8E, 0xFF364B66, 0);
+        add_block(0.0f, 2.35f, 0.0f, 10.4f, 0.25f, 5.6f, 0xFF3A4E6E, 0xFF28364C, 1);
+        add_block(-4.8f, 1.2f, -2.5f, 0.4f, 2.2f, 0.4f, 0xFF444444, 0xFF282828, 1);
+        add_block(-4.8f, 1.2f,  2.5f, 0.4f, 2.2f, 0.4f, 0xFF444444, 0xFF282828, 1);
+        add_block( 4.8f, 1.2f, -2.5f, 0.4f, 2.2f, 0.4f, 0xFF444444, 0xFF282828, 1);
+        add_block( 4.8f, 1.2f,  2.5f, 0.4f, 2.2f, 0.4f, 0xFF444444, 0xFF282828, 1);
 
-    add_box(0, -0.5f, 27, 32, 1, 34, conc, red_w, 0);
-    add_box(-16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
-    add_box(16.5f, 4.5f, 27, 1, 11, 34, red_w, red_w, 0);
-add_box(0, 4.5f, 44.5f, 32, 11, 1, red_w, red_w, 0);
-add_box(-9.5f, 2.0f, 10.5f, 13, 4, 1, red_w, red_w, 0);
-add_box(9.5f, 2.0f, 10.5f, 13, 4, 1, red_w, red_w, 0);
-add_box(0, 3.2f, 12.5f, 32, 0.4f, 4.5f, wood_t, red_w, 0);
-add_box(-8.0f, 3.9f, 10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
-add_box(8.0f, 3.9f, 10.3f, 12, 1.1f, 0.4f, wood_s, wood_s, 0);
-for (int s = 0; s < 8; s++) add_box(-12.5f, 0.2f + s * 0.4f, 21.0f - s * 0.7f, 4.0f, 0.4f, 0.8f, wood_t, wood_s, 0);
-add_box(11.0f, 4.0f, 20.0f, 12, 8, 1, red_w, red_w, 0);
-add_box(11.0f, 4.0f, 31.0f, 12, 8, 1, red_w, red_w, 0);
-add_box(11.0f, 8.2f, 25.5f, 12, 0.6f, 12, wood_t, wood_s, 0);
-add_box(5.5f, 4.0f, 22.0f, 1, 8, 4, red_w, red_w, 0);
-add_box(5.5f, 6.2f, 25.5f, 1, 3.6f, 3, red_w, red_w, 0);
-add_box(5.5f, 4.0f, 29.0f, 1, 8, 4, red_w, red_w, 0);
-add_box(5.5f, 2.2f, 25.5f, 0.6f, 4.4f, 3.0f, gate_r, gate_r, 2);
-add_box(-7.0f, 4.0f, 31.0f, 14, 8, 1, red_w, red_w, 0);
-add_box(-8.0f, 0.5f, 38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
-add_box(-8.0f, 0.02f, 38.0f, 5.2f, 0.04f, 3.8f, COL_RED, COL_DARK, 0);
-set_locker(0, -15.4f, 1.1f, -25.5f, 1);
-set_locker(1, 15.4f, 1.1f, 25.5f, 2);
-set_pickup_pair(0, -6.5f, -0.65f, 0.0f, -6.5f, -0.65f, 1.4f);
-set_pickup_pair(1, 6.5f, -0.65f, 0.0f, 6.5f, -0.65f, -1.4f);
-set_pickup_pair(2, -12.0f, 3.75f, -12.5f, -10.5f, 3.75f, -12.5f);
-set_pickup_pair(3, 12.0f, 3.75f, 12.5f, 10.5f, 3.75f, 12.5f);
-set_pickup_pair(4, 4.5f, 0.35f, -38.0f, 4.5f, 0.35f, -36.6f);
-set_pickup_pair(5, -4.5f, 0.35f, 38.0f, -4.5f, 0.35f, 36.6f);
+        add_block(-13.0f, 2.0f, -8.5f, 0.8f, 4.0f, 11.0f, 0xFF38548C, 0xFF283E6A, 1);
+        add_block(-13.0f, 2.0f,  8.5f, 0.8f, 4.0f, 11.0f, 0xFF38548C, 0xFF283E6A, 1);
+        add_block(-13.0f, 3.3f,  0.0f, 0.8f, 1.4f,  6.0f, 0xFF38548C, 0xFF283E6A, 1);
+
+        add_block( 13.0f, 2.0f, -8.5f, 0.8f, 4.0f, 11.0f, 0xFF8C4438, 0xFF6A3228, 1);
+        add_block( 13.0f, 2.0f,  8.5f, 0.8f, 4.0f, 11.0f, 0xFF8C4438, 0xFF6A3228, 1);
+        add_block( 13.0f, 3.3f,  0.0f, 0.8f, 1.4f,  6.0f, 0xFF8C4438, 0xFF6A3228, 1);
+
+        add_block(-22.5f, 2.05f, -3.5f, 7.0f, 0.2f, 10.0f, 0xFF465E8A, 0xFF324468, 0);
+        add_block(-19.1f, 2.55f, -3.5f, 0.3f, 0.8f, 10.0f, 0xFF3A4E78, 0xFF283654, 1);
+        add_block(-23.0f, 1.05f,  5.0f, 4.5f, 2.1f,  6.0f, 0xFF405680, 0xFF2E4062, 0);
+
+        add_block( 22.5f, 2.05f, -3.5f, 7.0f, 0.2f, 10.0f, 0xFF8A4646, 0xFF683232, 0);
+        add_block( 19.1f, 2.55f, -3.5f, 0.3f, 0.8f, 10.0f, 0xFF783A3A, 0xFF542828, 1);
+        add_block( 23.0f, 1.05f,  5.0f, 4.5f, 2.1f,  6.0f, 0xFF804040, 0xFF622E2E, 0);
+
+        add_block(-22.0f, 1.6f, -5.8f, 9.0f, 3.2f, 0.7f, 0xFF38548C, 0xFF283E6A, 1);
+        add_block( 22.0f, 1.6f, -5.8f, 9.0f, 3.2f, 0.7f, 0xFF8C4438, 0xFF6A3228, 1);
+
+        add_block(-27.0f, 2.0f, -5.0f, 0.7f, 4.0f, 6.0f, 0xFF38548C, 0xFF283E6A, 1);
+        add_block(-27.0f, 2.0f,  5.5f, 0.7f, 4.0f, 7.0f, 0xFF38548C, 0xFF283E6A, 1);
+        add_block( 27.0f, 2.0f, -5.0f, 0.7f, 4.0f, 6.0f, 0xFF8C4438, 0xFF6A3228, 1);
+        add_block( 27.0f, 2.0f,  5.5f, 0.7f, 4.0f, 7.0f, 0xFF8C4438, 0xFF6A3228, 1);
+
+        add_block(-25.0f, 0.25f, -9.5f, 1.6f, 0.5f, 1.2f, 0xFF556677, 0xFF334455, 0);
+        add_block( 25.0f, 0.25f, -9.5f, 1.6f, 0.5f, 1.2f, 0xFF775555, 0xFF553333, 0);
+
+        add_block(0.0f, 2.4f, -14.3f, 68.0f, 4.8f, 0.6f, 0xFF4A5058, 0xFF363B42, 1);
+        add_block(0.0f, 2.4f,  14.3f, 68.0f, 4.8f, 0.6f, 0xFF4A5058, 0xFF363B42, 1);
+        add_block(-34.3f, 2.4f, 0.0f, 0.6f, 4.8f, 29.0f, 0xFF38548C, 0xFF283E6A, 1);
+        add_block( 34.3f, 2.4f, 0.0f, 0.6f, 4.8f, 29.0f, 0xFF8C4438, 0xFF6A3228, 1);
+    } else if (selected_map == 2) {
+        map_half_w = 36.0f; map_half_d = 15.0f;
+        spawn_x = 31.0f;
+        red_intel_home_x = -27.0f; red_intel_home_z = -10.5f;
+        blu_intel_home_x =  27.0f; blu_intel_home_z = -10.5f;
+
+        add_block(0.0f, -0.25f, 0.0f, 72.0f, 0.5f, 30.0f, 0xFF32363E, 0xFF22262C, 0);
+        add_block(0.0f, 0.05f, -5.0f, 14.0f, 0.15f, 5.5f, 0xFF464C56, 0xFF30353E, 0);
+        add_block(0.0f, 0.05f,  5.0f, 14.0f, 0.15f, 5.5f, 0xFF464C56, 0xFF30353E, 0);
+        add_block(0.0f, 0.8f, 0.0f, 4.0f, 1.6f, 3.0f, 0xFF4A505A, 0xFF32363E, 1);
+
+        add_block(-15.0f, 2.2f, -9.0f, 0.8f, 4.4f, 12.0f, 0xFF354A78, 0xFF253558, 1);
+        add_block(-15.0f, 2.2f,  9.0f, 0.8f, 4.4f, 12.0f, 0xFF354A78, 0xFF253558, 1);
+        add_block( 15.0f, 2.2f, -9.0f, 0.8f, 4.4f, 12.0f, 0xFF783835, 0xFF582825, 1);
+        add_block( 15.0f, 2.2f,  9.0f, 0.8f, 4.4f, 12.0f, 0xFF783835, 0xFF582825, 1);
+
+        add_block(-23.0f, 1.7f, -6.2f, 10.0f, 3.4f, 0.7f, 0xFF354A78, 0xFF253558, 1);
+        add_block( 23.0f, 1.7f, -6.2f, 10.0f, 3.4f, 0.7f, 0xFF783835, 0xFF582825, 1);
+        add_block(-29.0f, 2.2f, -5.5f, 0.7f, 4.4f, 6.0f, 0xFF354A78, 0xFF253558, 1);
+        add_block(-29.0f, 2.2f,  6.0f, 0.7f, 4.4f, 7.0f, 0xFF354A78, 0xFF253558, 1);
+        add_block( 29.0f, 2.2f, -5.5f, 0.7f, 4.4f, 6.0f, 0xFF783835, 0xFF582825, 1);
+add_block( 29.0f, 2.2f,  6.0f, 0.7f, 4.4f, 7.0f, 0xFF783835, 0xFF582825, 1);
+add_block(-27.0f, 0.25f, -10.5f, 1.6f, 0.5f, 1.2f, 0xFF556677, 0xFF334455, 0);
+add_block( 27.0f, 0.25f, -10.5f, 1.6f, 0.5f, 1.2f, 0xFF775555, 0xFF553333, 0);
+add_block(0.0f, 2.5f, -15.3f, 72.0f, 5.0f, 0.6f, 0xFF363B44, 0xFF262A32, 1);
+add_block(0.0f, 2.5f,  15.3f, 72.0f, 5.0f, 0.6f, 0xFF363B44, 0xFF262A32, 1);
+add_block(-36.3f, 2.5f, 0.0f, 0.6f, 5.0f, 31.0f, 0xFF354A78, 0xFF253558, 1);
+add_block( 36.3f, 2.5f, 0.0f, 0.6f, 5.0f, 31.0f, 0xFF783835, 0xFF582825, 1);
+} else {
+map_half_w = 36.0f; map_half_d = 15.0f;
+spawn_x = 31.0f;
+red_intel_home_x = -27.0f; red_intel_home_z = -10.5f;
+blu_intel_home_x =  27.0f; blu_intel_home_z = -10.5f;
+add_block(0.0f, -0.25f, 0.0f, 72.0f, 0.5f, 30.0f, 0xFF525860, 0xFF3B4048, 0);
+add_block(0.0f, 0.04f, -4.0f, 72.0f, 0.08f, 1.4f, 0xFF3A3E44, 0xFF26292E, 0);
+add_block(0.0f, 0.04f,  4.0f, 72.0f, 0.08f, 1.4f, 0xFF3A3E44, 0xFF26292E, 0);
+add_block(-4.5f, 1.2f, -4.0f, 5.5f, 2.4f, 2.2f, 0xFF3C6A8C, 0xFF284B66, 1);
+add_block( 4.5f, 1.2f,  4.0f, 5.5f, 2.4f, 2.2f, 0xFF8C4C3C, 0xFF663428, 1);
+add_block(-15.0f, 2.2f, -9.0f, 0.8f, 4.4f, 12.0f, 0xFF425C88, 0xFF2E4266, 1);
+add_block(-15.0f, 2.2f,  9.0f, 0.8f, 4.4f, 12.0f, 0xFF425C88, 0xFF2E4266, 1);
+add_block( 15.0f, 2.2f, -9.0f, 0.8f, 4.4f, 12.0f, 0xFF884642, 0xFF66302E, 1);
+add_block( 15.0f, 2.2f,  9.0f, 0.8f, 4.4f, 12.0f, 0xFF884642, 0xFF66302E, 1);
+add_block(-23.0f, 1.7f, -6.2f, 10.0f, 3.4f, 0.7f, 0xFF425C88, 0xFF2E4266, 1);
+add_block( 23.0f, 1.7f, -6.2f, 10.0f, 3.4f, 0.7f, 0xFF884642, 0xFF66302E, 1);
+add_block(-29.0f, 2.2f, -5.5f, 0.7f, 4.4f, 6.0f, 0xFF425C88, 0xFF2E4266, 1);
+add_block(-29.0f, 2.2f,  6.0f, 0.7f, 4.4f, 7.0f, 0xFF425C88, 0xFF2E4266, 1);
+add_block( 29.0f, 2.2f, -5.5f, 0.7f, 4.4f, 6.0f, 0xFF884642, 0xFF66302E, 1);
+add_block( 29.0f, 2.2f,  6.0f, 0.7f, 4.4f, 7.0f, 0xFF884642, 0xFF66302E, 1);
+add_block(-27.0f, 0.25f, -10.5f, 1.6f, 0.5f, 1.2f, 0xFF556677, 0xFF334455, 0);
+add_block( 27.0f, 0.25f, -10.5f, 1.6f, 0.5f, 1.2f, 0xFF775555, 0xFF553333, 0);
+add_block(0.0f, 2.5f, -15.3f, 72.0f, 5.0f, 0.6f, 0xFF565E68, 0xFF3E444C, 1);
+add_block(0.0f, 2.5f,  15.3f, 72.0f, 5.0f, 0.6f, 0xFF565E68, 0xFF3E444C, 1);
+add_block(-36.3f, 2.5f, 0.0f, 0.6f, 5.0f, 31.0f, 0xFF425C88, 0xFF2E4266, 1);
+add_block( 36.3f, 2.5f, 0.0f, 0.6f, 5.0f, 31.0f, 0xFF884642, 0xFF66302E, 1);
 }
-void build_doublecross_map() {
-map_count = 0;
-unsigned int asph = 0xFF464950, conc = 0xFF72767C, met = 0xFF5A6068, yel = 0xFF33B5E5;
-unsigned int blu_w = 0xFF9C6A48, red_w = 0xFF48489C, gate_b = 0xCCFF8822, gate_r = 0xCC2233FF;
-spawn_blu_x = -11.0f; spawn_blu_z = -28.0f; spawn_blu_yaw = -1.5708f;
-spawn_red_x = 11.0f;  spawn_red_z = 28.0f;  spawn_red_yaw = 1.5708f;
-gate_blu_x = -5.5f;   gate_blu_z = -28.0f;
-gate_red_x = 5.5f;    gate_red_z = 28.0f;
-intel_blu_x = 9.0f;   intel_blu_y = 1.18f;  intel_blu_z = -38.0f;
-intel_red_x = -9.0f;  intel_red_y = 1.18f;  intel_red_z = 38.0f;
-add_box(0, 2.8f, 0, 8.0f, 0.5f, 24.0f, asph, met, 0);
-add_box(0, 3.06f, 0, 0.35f, 0.04f, 22.0f, yel, yel, 0);
-add_box(-3.8f, 3.5f, 0, 0.4f, 0.9f, 24.0f, met, met, 0);
-add_box(3.8f, 3.5f, 0, 0.4f, 0.9f, 24.0f, met, met, 0);
-add_box(0, -0.5f, 0, 4.4f, 0.4f, 24.0f, met, conc, 0);
-add_box(0, -0.5f, -28, 32, 1, 32, conc, blu_w, 0);
-add_box(-16.5f, 4.5f, -28, 1, 11, 32, blu_w, blu_w, 0);
-add_box(16.5f, 4.5f, -28, 1, 11, 32, blu_w, blu_w, 0);
-add_box(0, 4.5f, -44.5f, 32, 11, 1, blu_w, blu_w, 0);
-add_box(-9.0f, 2.8f, -15.0f, 14, 0.5f, 6.0f, asph, blu_w, 0);
-add_box(9.0f, 2.8f, -15.0f, 14, 0.5f, 6.0f, asph, blu_w, 0);
-for (int s = 0; s < 8; s++) add_box(12.5f, -0.1f + s * 0.4f, -18.0f - s * 0.7f, 4.0f, 0.4f, 0.8f, met, conc, 0);
-add_box(-11.0f, 4.0f, -22.5f, 12, 8, 1, blu_w, blu_w, 0);
-add_box(-11.0f, 4.0f, -33.5f, 12, 8, 1, blu_w, blu_w, 0);
-add_box(-11.0f, 8.2f, -28.0f, 12, 0.6f, 12, met, conc, 0);
-add_box(-5.5f, 4.0f, -24.5f, 1, 8, 4, blu_w, blu_w, 0);
-add_box(-5.5f, 6.2f, -28.0f, 1, 3.6f, 3, blu_w, blu_w, 0);
-add_box(-5.5f, 4.0f, -31.5f, 1, 8, 4, blu_w, blu_w, 0);
-add_box(-5.5f, 2.2f, -28.0f, 0.6f, 4.4f, 3.0f, gate_b, gate_b, 1);
-add_box(8.0f, 4.0f, -32.0f, 14, 8, 1, blu_w, blu_w, 0);
-add_box(9.0f, 0.5f, -38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
-add_box(9.0f, 0.02f, -38.0f, 5.2f, 0.04f, 3.8f, COL_BLU, COL_DARK, 0);
-add_box(0, -0.5f, 28, 32, 1, 32, conc, red_w, 0);
-add_box(-16.5f, 4.5f, 28, 1, 11, 32, red_w, red_w, 0);
-add_box(16.5f, 4.5f, 28, 1, 11, 32, red_w, red_w, 0);
-add_box(0, 4.5f, 44.5f, 32, 11, 1, red_w, red_w, 0);
-add_box(-9.0f, 2.8f, 15.0f, 14, 0.5f, 6.0f, asph, red_w, 0);
-add_box(9.0f, 2.8f, 15.0f, 14, 0.5f, 6.0f, asph, red_w, 0);
-for (int s = 0; s < 8; s++) add_box(-12.5f, -0.1f + s * 0.4f, 18.0f + s * 0.7f, 4.0f, 0.4f, 0.8f, met, conc, 0);
-add_box(11.0f, 4.0f, 22.5f, 12, 8, 1, red_w, red_w, 0);
-add_box(11.0f, 4.0f, 33.5f, 12, 8, 1, red_w, red_w, 0);
-add_box(11.0f, 8.2f, 28.0f, 12, 0.6f, 12, met, conc, 0);
-add_box(5.5f, 4.0f, 24.5f, 1, 8, 4, red_w, red_w, 0);
-add_box(5.5f, 6.2f, 28.0f, 1, 3.6f, 3, red_w, red_w, 0);
-add_box(5.5f, 4.0f, 31.5f, 1, 8, 4, red_w, red_w, 0);
-add_box(5.5f, 2.2f, 28.0f, 0.6f, 4.4f, 3.0f, gate_r, gate_r, 2);
-add_box(-8.0f, 4.0f, 32.0f, 14, 8, 1, red_w, red_w, 0);
-add_box(-9.0f, 0.5f, 38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
-add_box(-9.0f, 0.02f, 38.0f, 5.2f, 0.04f, 3.8f, COL_RED, COL_DARK, 0);
-set_locker(0, -15.4f, 1.1f, -28.0f, 1);
-set_locker(1, 15.4f, 1.1f, 28.0f, 2);
-set_pickup_pair(0, -1.2f, 3.35f, 0.0f, 1.2f, 3.35f, 0.0f);
-set_pickup_pair(1, -1.0f, 0.05f, 0.0f, 1.0f, 0.05f, 0.0f);
-set_pickup_pair(2, -10.0f, 3.35f, -15.0f, -8.5f, 3.35f, -15.0f);
-set_pickup_pair(3, 10.0f, 3.35f, 15.0f, 8.5f, 3.35f, 15.0f);
-set_pickup_pair(4, 5.5f, 0.35f, -38.0f, 5.5f, 0.35f, -36.6f);
-set_pickup_pair(5, -5.5f, 0.35f, 38.0f, -5.5f, 0.35f, 36.6f);
-}
-void build_well_map() {
-map_count = 0;
-unsigned int conc = 0xFF70747A, met = 0xFF565C64, water = 0xFF7A5A2A, brick = 0xFF525866;
-unsigned int blu_w = 0xFF9C6A48, red_w = 0xFF48489C, train_b = 0xFFB86B28, train_r = 0xFF2835B8;
-unsigned int gate_b = 0xCCFF8822, gate_r = 0xCC2233FF;
-spawn_blu_x = -11.0f; spawn_blu_z = -28.0f; spawn_blu_yaw = -1.5708f;
-spawn_red_x = 11.0f;  spawn_red_z = 28.0f;  spawn_red_yaw = 1.5708f;
-gate_blu_x = -5.5f;   gate_blu_z = -28.0f;
-gate_red_x = 5.5f;    gate_red_z = 28.0f;
-intel_blu_x = 8.5f;   intel_blu_y = 1.18f;  intel_blu_z = -38.0f;
-intel_red_x = -8.5f;  intel_red_y = 1.18f;  intel_red_z = 38.0f;
-add_box(0, -0.5f, 0, 26, 1, 28, conc, met, 0);
-add_box(-14.5f, -1.2f, 0, 3, 1, 28, water, water, 0);
-add_box(14.5f, -1.2f, 0, 3, 1, 28, water, water, 0);
-add_box(-16.5f, 4.5f, 0, 1, 12, 28, brick, brick, 0);
-add_box(16.5f, 4.5f, 0, 1, 12, 28, brick, brick, 0);
-add_box(-4.2f, 1.4f, -4.5f, 2.8f, 2.8f, 9.5f, train_b, 0xFF884815, 0);
-add_box(4.2f, 1.4f, 4.5f, 2.8f, 2.8f, 9.5f, train_r, 0xFF152288, 0);
-add_box(-10.5f, 2.6f, 0, 4.0f, 0.4f, 16.0f, met, conc, 0);
-add_box(10.5f, 2.6f, 0, 4.0f, 0.4f, 16.0f, met, conc, 0);
-for (int s = 0; s < 6; s++) {
-add_box(-10.5f, 0.2f + s * 0.4f, -8.5f - s * 0.7f, 3.6f, 0.4f, 0.8f, met, conc, 0);
-add_box(10.5f, 0.2f + s * 0.4f, 8.5f + s * 0.7f, 3.6f, 0.4f, 0.8f, met, conc, 0);
-}
-add_box(0, -0.5f, -29, 32, 1, 30, conc, blu_w, 0);
-add_box(-16.5f, 4.5f, -29, 1, 11, 30, blu_w, blu_w, 0);
-add_box(16.5f, 4.5f, -29, 1, 11, 30, blu_w, blu_w, 0);
-add_box(0, 4.5f, -44.5f, 32, 11, 1, blu_w, blu_w, 0);
-add_box(-9.5f, 4.5f, -14.5f, 13, 9, 1, blu_w, blu_w, 0);
-add_box(9.5f, 4.5f, -14.5f, 13, 9, 1, blu_w, blu_w, 0);
-add_box(0.0f, 6.8f, -14.5f, 6, 4.4f, 1, blu_w, blu_w, 0);
-add_box(-11.0f, 4.0f, -22.5f, 12, 8, 1, blu_w, blu_w, 0);
-add_box(-11.0f, 4.0f, -33.5f, 12, 8, 1, blu_w, blu_w, 0);
-add_box(-11.0f, 8.2f, -28.0f, 12, 0.6f, 12, met, conc, 0);
-add_box(-5.5f, 4.0f, -24.5f, 1, 8, 4, blu_w, blu_w, 0);
-add_box(-5.5f, 6.2f, -28.0f, 1, 3.6f, 3, blu_w, blu_w, 0);
-add_box(-5.5f, 4.0f, -31.5f, 1, 8, 4, blu_w, blu_w, 0);
-add_box(-5.5f, 2.2f, -28.0f, 0.6f, 4.4f, 3.0f, gate_b, gate_b, 1);
-add_box(8.0f, 4.0f, -31.5f, 14, 8, 1, blu_w, blu_w, 0);
-add_box(8.5f, 0.5f, -38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
-add_box(8.5f, 0.02f, -38.0f, 5.2f, 0.04f, 3.8f, COL_BLU, COL_DARK, 0);
-add_box(0, -0.5f, 29, 32, 1, 30, conc, red_w, 0);
-add_box(-16.5f, 4.5f, 29, 1, 11, 30, red_w, red_w, 0);
-add_box(16.5f, 4.5f, 29, 1, 11, 30, red_w, red_w, 0);
-add_box(0, 4.5f, 44.5f, 32, 11, 1, red_w, red_w, 0);
-add_box(-9.5f, 4.5f, 14.5f, 13, 9, 1, red_w, red_w, 0);
-add_box(9.5f, 4.5f, 14.5f, 13, 9, 1, red_w, red_w, 0);
-add_box(0.0f, 6.8f, 14.5f, 6, 4.4f, 1, red_w, red_w, 0);
-add_box(11.0f, 4.0f, 22.5f, 12, 8, 1, red_w, red_w, 0);
-add_box(11.0f, 4.0f, 33.5f, 12, 8, 1, red_w, red_w, 0);
-add_box(11.0f, 8.2f, 28.0f, 12, 0.6f, 12, met, conc, 0);
-add_box(5.5f, 4.0f, 24.5f, 1, 8, 4, red_w, red_w, 0);
-add_box(5.5f, 6.2f, 28.0f, 1, 3.6f, 3, red_w, red_w, 0);
-add_box(5.5f, 4.0f, 31.5f, 1, 8, 4, red_w, red_w, 0);
-add_box(5.5f, 2.2f, 28.0f, 0.6f, 4.4f, 3.0f, gate_r, gate_r, 2);
-add_box(-8.0f, 4.0f, 31.5f, 14, 8, 1, red_w, red_w, 0);
-add_box(-8.5f, 0.5f, 38.0f, 3.0f, 1.0f, 1.6f, met, conc, 0);
-add_box(-8.5f, 0.02f, 38.0f, 5.2f, 0.04f, 3.8f, COL_RED, COL_DARK, 0);
-set_locker(0, -15.4f, 1.1f, -28.0f, 1);
-set_locker(1, 15.4f, 1.1f, 28.0f, 2);
-set_pickup_pair(0, -10.5f, 3.15f, 0.0f, -10.5f, 3.15f, 1.5f);
-set_pickup_pair(1, 10.5f, 3.15f, 0.0f, 10.5f, 3.15f, -1.5f);
-set_pickup_pair(2, 0.0f, 0.35f, -10.5f, 1.4f, 0.35f, -10.5f);
-set_pickup_pair(3, 0.0f, 0.35f, 10.5f, -1.4f, 0.35f, 10.5f);
-set_pickup_pair(4, 5.0f, 0.35f, -38.0f, 5.0f, 0.35f, -36.6f);
-set_pickup_pair(5, -5.0f, 0.35f, 38.0f, -5.0f, 0.35f, 36.6f);
-}
-void build_selected_map(int m) {
-if (!map_boxes) map_boxes = (MapBox*)malloc(170 * sizeof(MapBox));
-if (!ammo_boxes) ammo_boxes = (PickupBox*)malloc(6 * sizeof(PickupBox));
-if (!health_boxes) health_boxes = (PickupBox*)malloc(6 * sizeof(PickupBox));
-if (!rockets) rockets = (Rocket*)malloc(12 * sizeof(Rocket));
-if (!explosions) explosions = (Explosion*)malloc(10 * sizeof(Explosion));
-if (!lockers) lockers = (Locker*)malloc(2 * sizeof(Locker));
-if (!bots) bots = (Bot*)malloc(8 * sizeof(Bot));
-for (int i = 0; i < 12; i++) AT(rockets, i).active = 0;
-for (int i = 0; i < 10; i++) AT(explosions, i).timer = 0;
-if (m == 0) build_turbine_map();
-else if (m == 1) build_2fort_map();
-else if (m == 2) build_doublecross_map();
-else build_well_map();
 }
 void draw_rect(int x, int y, int w, int h, unsigned int color) {
     if (w <= 0 || h <= 0) return;
@@ -533,7 +471,7 @@ draw_3d_box(22, 8, -50, 2, 2, 2, 0xFF44CCFF, 0xFF44CCFF);
 draw_3d_box(44, 12, -48, 2, 2, 2, 0xFF66EEFF, 0xFF66EEFF);
 draw_3d_box(-24, 24, 34, 24, 3, 12, 0x88554444, 0x88332828);
 draw_3d_box(28, 27, -28, 22, 3, 12, 0x88554444, 0x88332828);
-} else if (map_id == 3) {
+} else {
 draw_3d_box(0, -18, 0, 150, 36, 150, 0xFF4E5662, 0xFF424A56);
 draw_3d_box(0, 18, 0, 150, 36, 150, 0xFFE8B888, 0xFF98B0C8);
 draw_3d_box(-48, 8, -32, 10, 30, 10, 0xFF3E444C, 0xFF2E343C);
@@ -993,13 +931,11 @@ void init_bots_and_match(void) {
     engi_metal = 200; pda_open = 0; sentry_active = 0;
     for (int i = 0; i < MAX_PROJ; i++) AT(projs, i)->active = 0;
     for (int i = 0; i < MAX_TRACERS; i++) AT(tracers, i)->life = 0;
-    int red_classes[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
-    int blu_classes[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
     for (int i = 0; i < MAX_BOTS; i++) {
         Bot* b = AT(bots, i);
         b->team = (i < 8) ? 1 : 2;
         int slot = (i % 8);
-        b->cls = (b->team == 1) ? red_classes[slot] : blu_classes[slot];
+        b->cls = slot + 1;
         if (i == 7) b->cls = 9;
         if (i == 15) b->cls = 8;
         const ClassDef* cd = get_class_def(b->cls);
@@ -1040,9 +976,9 @@ void trigger_explosion(float ex, float ey, float ez, float radius, int max_dmg, 
         Bot* b = AT(bots, i);
         if (b->respawn_timer > 0 || b->team == src_team) continue;
         float d = dist_2d(b->x - ex, b->z - ez);
-if (d < radius && has_line_of_sight(ex, ey + 0.5f, ez, b->x, b->y + 1.0f, b->z)) {
-int dmg = (int)(max_dmg * (1.0f - d / radius));
-if (dmg > 0) {
+        if (d < radius && has_line_of_sight(ex, ey + 0.5f, ez, b->x, b->y + 1.0f, b->z)) {
+            int dmg = (int)(max_dmg * (1.0f - d / radius));
+            if (dmg > 0) {
 b->hp -= dmg; b->hurt_flash = 8;
 if (b->hp <= 0) {
 b->hp = 0; b->respawn_timer = 180;
@@ -1489,7 +1425,7 @@ draw_text_gu(326, 44, cd->name, COL_ORANGE, 1);
 draw_text_gu(326, 56, cd->role, COL_WHITE, 1);
 draw_text_gu(326, 68, cd->weapon, COL_GOLD, 1);
 draw_text_gu(326, 80, cd->perk, COL_TEXT_DIM, 1);
-char hpbuf[32];
+char hpbuf[64];
 sprintf(hpbuf, "HP: %d  AMMO: %d", cd->max_hp, cd->max_ammo);
 draw_text_gu(326, 94, hpbuf, COL_GREEN, 1);
 draw_panel(12, 118, 456, 114, COL_PANEL);
@@ -1588,13 +1524,13 @@ draw_rect(234, 135, 4, 2, xcol); draw_rect(242, 135, 4, 2, xcol);
 draw_rect(239, 130, 2, 4, xcol); draw_rect(239, 138, 2, 4, xcol);
 }
 draw_panel(155, 6, 170, 24, COL_PANEL);
-char sbuf[40];
+char sbuf[64];
 int mins = (match_timer / 60) / 60;
 int secs = (match_timer / 60) % 60;
 sprintf(sbuf, "RED %d  |  %02d:%02d  |  BLU %d", red_caps, mins, secs, blu_caps);
 draw_text_centered(155, 170, 14, sbuf, COL_WHITE, 1);
 draw_panel(10, 224, 118, 40, COL_PANEL);
-char hbuf[32];
+char hbuf[64];
 sprintf(hbuf, "HP: %d/%d", player_hp, player_max_hp);
 draw_text_gu(18, 231, hbuf, (player_hp < 45) ? COL_ORANGE : COL_WHITE, 1);
 draw_rect(18, 245, 102, 10, 0xFF1A1D22);
@@ -1604,7 +1540,7 @@ draw_rect(19, 246, hpw, 8, (player_hp < 45) ? COL_ORANGE : COL_GREEN);
 draw_panel(352, 224, 118, 40, COL_PANEL);
 const ClassDef* cd = get_class_def(selected_class);
 draw_text_gu(360, 231, cd->name, COL_ORANGE, 1);
-char abuf[32];
+char abuf[64];
 if (selected_class == 7) sprintf(abuf, "UBER: %d%%", (int)uber_charge);
 else if (selected_class == 6) sprintf(abuf, "AMMO:%d MET:%d", player_ammo, engi_metal);
 else if (selected_class == 5) sprintf(abuf, "AMMO:%d SPIN:%d%%", player_ammo, (int)(minigun_spin * 100.0f));
@@ -1622,7 +1558,7 @@ draw_text_centered(145, 190, 198, "PDA: PRESS RIGHT TO BUILD SENTRY", COL_GOLD, 
 }
 if (player_dead) {
 draw_panel(120, 38, 240, 38, COL_PANEL);
-char rbuf[48];
+char rbuf[96];
 Bot* sb = AT(bots, spec_idx);
 sprintf(rbuf, "RESPAWN IN %dS  |  SPECTATING %s", (respawn_timer / 60) + 1, get_class_def(sb->cls)->name);
 draw_text_centered(120, 240, 46, rbuf, COL_ORANGE, 1);
@@ -1632,10 +1568,10 @@ if (show_scoreboard) {
 draw_panel(60, 44, 360, 180, COL_PANEL);
 draw_text_centered(60, 360, 54, "SCOREBOARD (CTF MATCH)", COL_ORANGE, 1);
 draw_rect(72, 68, 336, 1, COL_BORDER);
-char pstat[64];
+char pstat[96];
 sprintf(pstat, "YOU (%s)  |  KILLS: %d  |  DEATHS: %d  |  CAPS: %d", cd->name, player_kills, player_deaths, player_captures);
 draw_text_gu(76, 78, pstat, COL_GOLD, 1);
-char tstat[64];
+char tstat[96];
 sprintf(tstat, "RED TEAM CAPTURES: %d    |    BLU TEAM CAPTURES: %d", red_caps, blu_caps);
 draw_text_gu(76, 98, tstat, COL_WHITE, 1);
 draw_text_gu(76, 122, "ACTIVE ROSTER: 9 RED VS 9 BLU (ALL 9 CLASSES)", COL_TEXT_DIM, 1);
@@ -1673,7 +1609,7 @@ sceGuDepthFunc(GU_GEQUAL);
 sceGuEnable(GU_DEPTH_TEST);
 sceGuFrontFace(GU_CW);
 sceGuShadeModel(GU_SMOOTH);
-sceGuEnable(GU_CULL_FACE);
+sceGuDisable(GU_CULL_FACE);
 sceGuEnable(GU_BLEND);
 sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 sceGuFinish();
