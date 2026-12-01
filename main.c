@@ -392,8 +392,8 @@ Texture* load_texture(const char* filename) {
 
 void draw_rect(int x, int y, int w, int h, unsigned int color) {
     ColorVertex* v = (ColorVertex*)sceGuGetMemory(2 * sizeof(ColorVertex));
-    v = (ColorVertex){ color, x, y, 0 };
-    v = (ColorVertex){ color, x + w, y + h, 0 };
+    v->color = color; v->x = x; v->y = y; v->z = 0;
+    (v + 1)->color = color; (v + 1)->x = x + w; (v + 1)->y = y + h; (v + 1)->z = 0;
     sceGuDisable(GU_TEXTURE_2D);
     sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
 }
@@ -416,8 +416,8 @@ void draw_texture(Texture* tex, int x, int y, int w, int h) {
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
     TexVertex* v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-    v = (TexVertex){ 0.0f, 0.0f, x, y, 0 };
-    v = (TexVertex){ 1.0f, 1.0f, x + w, y + h, 0 };
+    v->u = 0.0f; v->v = 0.0f; v->x = x; v->y = y; v->z = 0;
+    (v + 1)->u = 1.0f; (v + 1)->v = 1.0f; (v + 1)->x = x + w; (v + 1)->y = y + h; (v + 1)->z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
     sceGuDisable(GU_TEXTURE_2D);
 }
@@ -434,6 +434,15 @@ void draw_button(int x, int y, int w, int h, const char* label, int selected) {
     draw_text_line(x + (w - (int)strlen(label) * 8) / 2, y + (h - 8) / 2, label, COL_WHITE);
 }
 
+void set_v3d(Vertex3D* v, int idx, unsigned int col, float x, float y, float z) {
+    Vertex3D* p = v + idx;
+    p->color = col; p->x = x; p->y = y; p->z = z;
+}
+
+float dist_2d(float dx, float dz) {
+    return sqrtf(dx * dx + dz * dz);
+}
+
 void draw_3d_box(float cx, float cy, float cz, float sx, float sy, float sz, unsigned int ct, unsigned int cs) {
     if (!vbuf_base || vbuf_offset + 36 > MAX_VBUF_VERTS) return;
     float hx = sx * 0.5f, hy = sy * 0.5f, hz = sz * 0.5f;
@@ -441,18 +450,18 @@ void draw_3d_box(float cx, float cy, float cz, float sx, float sy, float sz, uns
     Vertex3D* v = vbuf_base + vbuf_offset;
     vbuf_offset += 36;
     float x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hz, z1 = cz + hz;
-    v=(Vertex3D){ct,x0,y1,z0}; v=(Vertex3D){ct,x0,y1,z1}; v=(Vertex3D){ct,x1,y1,z1};
-    v=(Vertex3D){ct,x0,y1,z0}; v=(Vertex3D){ct,x1,y1,z1}; v=(Vertex3D){ct,x1,y1,z0};
-    v=(Vertex3D){cb,x0,y0,z0}; v=(Vertex3D){cb,x1,y0,z1}; v=(Vertex3D){cb,x0,y0,z1};
-    v=(Vertex3D){cb,x0,y0,z0}; v=(Vertex3D){cb,x1,y0,z0}; v=(Vertex3D){cb,x1,y0,z1};
-    v=(Vertex3D){cs,x0,y0,z1}; v=(Vertex3D){cs,x1,y0,z1}; v=(Vertex3D){cs,x1,y1,z1};
-    v=(Vertex3D){cs,x0,y0,z1}; v=(Vertex3D){cs,x1,y1,z1}; v=(Vertex3D){cs,x0,y1,z1};
-    v=(Vertex3D){cs,x0,y0,z0}; v=(Vertex3D){cs,x1,y1,z0}; v=(Vertex3D){cs,x1,y0,z0};
-    v=(Vertex3D){cs,x0,y0,z0}; v=(Vertex3D){cs,x0,y1,z0}; v=(Vertex3D){cs,x1,y1,z0};
-    v=(Vertex3D){cs,x0,y0,z0}; v=(Vertex3D){cs,x0,y0,z1}; v=(Vertex3D){cs,x0,y1,z1};
-    v=(Vertex3D){cs,x0,y0,z0}; v=(Vertex3D){cs,x0,y1,z1}; v=(Vertex3D){cs,x0,y1,z0};
-    v=(Vertex3D){cs,x1,y0,z0}; v=(Vertex3D){cs,x1,y1,z1}; v=(Vertex3D){cs,x1,y0,z1};
-    v=(Vertex3D){cs,x1,y0,z0}; v=(Vertex3D){cs,x1,y1,z0}; v=(Vertex3D){cs,x1,y1,z1};
+    set_v3d(v, 0, ct, x0, y1, z0); set_v3d(v, 1, ct, x0, y1, z1); set_v3d(v, 2, ct, x1, y1, z1);
+    set_v3d(v, 3, ct, x0, y1, z0); set_v3d(v, 4, ct, x1, y1, z1); set_v3d(v, 5, ct, x1, y1, z0);
+    set_v3d(v, 6, cb, x0, y0, z0); set_v3d(v, 7, cb, x1, y0, z1); set_v3d(v, 8, cb, x0, y0, z1);
+    set_v3d(v, 9, cb, x0, y0, z0); set_v3d(v,10, cb, x1, y0, z0); set_v3d(v,11, cb, x1, y0, z1);
+    set_v3d(v,12, cs, x0, y0, z1); set_v3d(v,13, cs, x1, y0, z1); set_v3d(v,14, cs, x1, y1, z1);
+    set_v3d(v,15, cs, x0, y0, z1); set_v3d(v,16, cs, x1, y1, z1); set_v3d(v,17, cs, x0, y1, z1);
+    set_v3d(v,18, cs, x0, y0, z0); set_v3d(v,19, cs, x1, y1, z0); set_v3d(v,20, cs, x1, y0, z0);
+    set_v3d(v,21, cs, x0, y0, z0); set_v3d(v,22, cs, x0, y1, z0); set_v3d(v,23, cs, x1, y1, z0);
+    set_v3d(v,24, cs, x0, y0, z0); set_v3d(v,25, cs, x0, y0, z1); set_v3d(v,26, cs, x0, y1, z1);
+    set_v3d(v,27, cs, x0, y0, z0); set_v3d(v,28, cs, x0, y1, z1); set_v3d(v,29, cs, x0, y1, z0);
+    set_v3d(v,30, cs, x1, y0, z0); set_v3d(v,31, cs, x1, y1, z1); set_v3d(v,32, cs, x1, y0, z1);
+    set_v3d(v,33, cs, x1, y0, z0); set_v3d(v,34, cs, x1, y1, z0); set_v3d(v,35, cs, x1, y1, z1);
     sceGuDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, v);
 }
 
@@ -534,11 +543,10 @@ void draw_character_model(int cls, int team, int uber, float walk_phase, int thi
         sceGumPushMatrix(); ScePspFVector3 a2 = { (bw*0.5f+0.11f), 1.32f, 0.08f }; sceGumTranslate(&a2); sceGumRotateX(-0.9f);
         draw_3d_box(0, -0.22f, 0, 0.16f, 0.46f, 0.16f, suit, suit_d); draw_3d_box(0, -0.46f, 0, 0.15f, 0.13f, 0.15f, (cls==2||cls==6||cls==9)?dark:skin, skin); sceGumPopMatrix();
     }
-
-    sceGumPushMatrix();
-    if (third_person) { ScePspFVector3 wp = { bw * 0.5f + 0.12f, 1.08f, 0.42f }; sceGumTranslate(&wp); }
-    if (cls == 0) { draw_3d_box(0, 0.0f, 0.10f, 0.10f, 0.14f, 0.65f, met, dark); draw_3d_box(0, 0.05f, 0.35f, 0.07f, 0.07f, 0.50f, dark, dark); }
-    else if (cls == 1) { draw_3d_box(0, 0.10f, 0.15f, 0.18f, 0.18f, 1.05f, 0xFF3E5240, 0xFF28382A); draw_3d_box(0, 0.10f, 0.72f, 0.21f, 0.21f, 0.14f, dark, dark); }
+sceGumPushMatrix();
+if (third_person) { ScePspFVector3 wp = { bw * 0.5f + 0.12f, 1.08f, 0.42f }; sceGumTranslate(&wp); }
+if (cls == 0) { draw_3d_box(0, 0.0f, 0.10f, 0.10f, 0.14f, 0.65f, met, dark); draw_3d_box(0, 0.05f, 0.35f, 0.07f, 0.07f, 0.50f, dark, dark); }
+else if (cls == 1) { draw_3d_box(0, 0.10f, 0.15f, 0.18f, 0.18f, 1.05f, 0xFF3E5240, 0xFF28382A); draw_3d_box(0, 0.10f, 0.72f, 0.21f, 0.21f, 0.14f, dark, dark); }
 else if (cls == 2) { draw_3d_box(0, 0.0f, 0.15f, 0.14f, 0.16f, 0.85f, met, dark); draw_3d_box(0, 0.02f, 0.62f, 0.07f, 0.07f, 0.32f, 0xFF2288EE, 0xFF1155AA); }
 else if (cls == 3) { draw_3d_box(0, 0.0f, 0.10f, 0.16f, 0.18f, 0.58f, dark, met); draw_3d_box(0, 0.02f, 0.25f, 0.22f, 0.22f, 0.26f, met, dark); }
 else if (cls == 4) { draw_3d_box(0, 0.0f, 0.20f, 0.24f, 0.24f, 0.85f, dark, met); draw_3d_box(0, 0.0f, 0.72f, 0.16f, 0.16f, 0.55f, met, dark); }
@@ -576,7 +584,7 @@ sceGumMatrixMode(GU_MODEL);
 int check_collision(float x, float y, float z, float r, float h, int team, float* out_ground) {
     float g = -10.0f;
     for (int i = 0; i < map_count; i++) {
-        MapBox* b = &map_boxes[i];
+        MapBox* b = map_boxes + i;
         if (b->gate_team != 0 && b->gate_team == team) continue;
         float bx0 = b->x - b->sx * 0.5f, bx1 = b->x + b->sx * 0.5f;
         float by0 = b->y - b->sy * 0.5f, by1 = b->y + b->sy * 0.5f;
@@ -634,7 +642,7 @@ int main(void) {
     sceDisplayWaitVblankStart();
     sceGuDisplay(GU_TRUE);
 
-    pspDebugScreenInitEx(0x44000000, PSP_DISPLAY_PIXEL_FORMAT_8888, 0);
+    pspDebugScreenInitEx((void*)0x44000000, PSP_DISPLAY_PIXEL_FORMAT_8888, 0);
     pspDebugScreenEnableBackColor(0);
 
     Texture* bg = load_texture("bg.png");
@@ -661,11 +669,11 @@ int main(void) {
     int hp = 200, max_hp = 200, clip = 4, reserve = 20;
     int fire_cd = 0, reload_timer = 0, hit_marker = 0, msg_timer = 0, respawn_timer = 0;
     int blu_caps = 0, red_caps = 0, player_has_intel = 0;
-    int metal = 200, pda_open = 0, sentry_active = 0, sentry_hp = 150, sentry_cd = 0;
+    int metal = 200, pda_open = 0, sentry_active = 0, sentry_cd = 0;
     float sentry_x = 0, sentry_y = 0, sentry_z = 0, sentry_yaw = 0;
     int uber_charge = 0, uber_timer = 0, healing_target = -1;
     int cloak_active = 0, cloak_energy = 100, backstab_ready = 0;
-    char hud_msg[48] = "";
+    char hud_msg[64] = "";
 
     float px = -10.5f, py = 0.0f, pz = -28.0f, vy = 0.0f, yaw = -1.5708f, pitch = 0.0f;
     float walk_bob = 0.0f, recoil = 0.0f, intel_rot = 0.0f;
@@ -838,7 +846,7 @@ healing_target = -1;
 backstab_ready = 0;
 if (player_class == 9 && !bots[1].dead_timer) {
 float edx = bots[1].x - px, edz = bots[1].z - pz;
-float edist = sqrtf(edxedx + edzedz);
+float edist = dist_2d(edx, edz);
 if (edist < 2.2f) {
 float efx = sinf(bots[1].yaw), efz = cosf(bots[1].yaw);
 float dot = (edx / (edist + 0.001f)) * efx + (edz / (edist + 0.001f)) * efz;
@@ -846,8 +854,8 @@ if (dot > 0.35f) backstab_ready = 1;
 }
 }
 if (player_class == 7 && (pad.Buttons & PSP_CTRL_RTRIGGER) && !bots[0].dead_timer) {
-float adx = bots[0].x - px, adz = bots[0].z - pz;
-if (adxadx + adzadz < 64.0f) {
+float adist = dist_2d(bots[0].x - px, bots[0].z - pz);
+if (adist < 8.0f) {
 healing_target = 0;
 if (bots[0].hp < bots[0].max_hp && (fire_cd % 6 == 0)) bots[0].hp += 2;
 if (uber_timer == 0 && uber_charge < 100 && (fire_cd % 5 == 0)) uber_charge++;
@@ -860,7 +868,7 @@ if (player_class == 6 && pda_open) {
 if (metal >= 150) {
 float sx = px + fx * 1.8f, sz = pz + fz * 1.8f;
 if (!check_collision(sx, py, sz, 0.45f, 1.0f, team, NULL)) {
-metal -= 150; sentry_active = 1; sentry_hp = 150;
+metal -= 150; sentry_active = 1;
 sentry_x = sx; sentry_y = py; sentry_z = sz; sentry_yaw = yaw + 3.14159f;
 pda_open = 0; fire_cd = 25;
 strcpy(hud_msg, "SENTRY GUN BUILT!"); msg_timer = 80;
@@ -873,13 +881,13 @@ recoil = 1.0f;
 fire_cd = (player_class == 2) ? 3 : ((player_class == 4) ? 5 : ((player_class == 1 || player_class == 6) ? 24 : 32));
 if (player_class == 5 || player_class == 3) {
 for (int r = 0; r < 8; r++) if (!rockets[r].active) {
-rockets[r] = (Rocket){ px + fx0.6f, py + 1.35f, pz + fz0.6f, fx0.48f, sinf(pitch)0.48f, fz0.48f, 1, team };
+rockets[r] = (Rocket){ px + fx0.6f, py + 1.35f, pz + fz0.6f, fx*0.48f, sinf(pitch)0.48f, fz0.48f, 1, team };
 break;
 }
 } else if (!bots[1].dead_timer) {
 float max_r = (player_class == 9) ? 2.2f : ((player_class == 2) ? 7.5f : 42.0f);
 float bdx = bots[1].x - px, bdz = bots[1].z - pz;
-float dist = sqrtf(bdxbdx + bdz*bdz);
+float dist = dist_2d(bdx, bdz);
 if (dist < max_r && dist > 0.1f) {
 float dot = (bdx/dist)*fx + (bdz/dist)*fz;
 if (dot > ((player_class == 9) ? 0.70f : 0.94f)) {
@@ -931,7 +939,7 @@ if (sentry_active) {
 if (sentry_cd > 0) sentry_cd--;
 if (!bots[1].dead_timer) {
 float sdx = bots[1].x - sentry_x, sdz = bots[1].z - sentry_z;
-float sdist = sqrtf(sdxsdx + sdzsdz);
+float sdist = dist_2d(sdx, sdz);
 if (sdist < 22.0f) {
 sentry_yaw = atan2f(sdx, sdz);
 if (sentry_cd == 0) {
@@ -942,7 +950,7 @@ if (bots[1].hp <= 0) { bots[1].dead_timer = 150; bots[1].has_intel = 0; }
 }
 }
 for (int b = 0; b < 2; b++) {
-Bot* bot = &bots[b];
+Bot* bot = bots + b;
 if (bot->dead_timer > 0) {
 bot->dead_timer--;
 if (bot->dead_timer == 0) {
@@ -978,7 +986,7 @@ if (fabsf(bot->x - tx) < 1.4f && fabsf(bot->z - tz) < 1.4f) bot->has_intel = 1;
 }
 }
 float bdx = tx - bot->x, bdz = tz - bot->z;
-float bdist = sqrtf(bdxbdx + bdzbdz);
+float bdist = dist_2d(bdx, bdz);
 if (bdist > 0.2f) {
 bot->yaw = atan2f(bdx, bdz);
 bot->walk += 0.18f;
@@ -993,8 +1001,7 @@ float bg_y = 0.0f;
 check_collision(bot->x, bot->y, bot->z, 0.42f, 1.75f, bot->team, &bg_y);
 bot->y = bg_y;
 if (bot->team != team && respawn_timer == 0 && !cloak_active && uber_timer == 0 && bot->fire_cd == 0) {
-float pdx = px - bot->x, pdz = pz - bot->z;
-if (pdxpdx + pdzpdz < 180.0f) {
+if (dist_2d(px - bot->x, pz - bot->z) < 13.5f) {
 bot->fire_cd = 65; hp -= 15;
 if (hp <= 0) { hp = 0; respawn_timer = 120; player_has_intel = 0; strcpy(hud_msg, "YOU WERE KILLED!"); msg_timer = 100; }
 }
@@ -1010,12 +1017,10 @@ rockets[r].active = 0;
 for (int e = 0; e < 8; e++) if (explosions[e].timer == 0) {
 explosions[e] = (Explosion){ rockets[r].x, rockets[r].y, rockets[r].z, 12 }; break;
 }
-if (!bots[1].dead_timer) {
-float edx = bots[1].x - rockets[r].x, edz = bots[1].z - rockets[r].z;
-if (edxedx + edzedz < 9.0f) {
+if (!bots[1].dead_timer && dist_2d(bots
+[1].x - rockets[r].x, bots[1].z - rockets[r].z) < 3.0f) {
 bots[1].hp -= 65; hit_marker = 12;
 if (bots[1].hp <= 0) { bots[1].dead_timer = 150; bots[1].has_intel = 0; }
-}
 }
 }
 }
