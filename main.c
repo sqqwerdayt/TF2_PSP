@@ -53,7 +53,7 @@ PickupBox health_boxes[6];
 Rocket rockets[12];
 Explosion explosions[10];
 Locker lockers[2];
-Bot bots[8];
+Bot bots[7];
 int current_map = 0;
 
 #define MAX_VBUF_VERTS 32000
@@ -466,8 +466,8 @@ void draw_character_model(int cls, int team, int uber, float walk_phase, int thi
         pants = suit_d; vest = suit;
     }
     float sw = sinf(walk_phase) * 0.38f;
-    float bw = (cls == 4) ? 0.68f : ((cls == 1 || cls == 8) ? 0.46f : 0.56f);
-    float bh = (cls == 4) ? 0.78f : 0.72f;
+    float bw = (cls == 5) ? 0.68f : ((cls == 1 || cls == 8) ? 0.46f : 0.56f);
+    float bh = (cls == 5) ? 0.78f : 0.72f;
 
     if (third_person) {
         sceGumPushMatrix(); ScePspFVector3 p1 = { -0.15f, 0.68f, 0 }; sceGumTranslate(&p1); sceGumRotateX(sw);
@@ -478,13 +478,13 @@ void draw_character_model(int cls, int team, int uber, float walk_phase, int thi
         draw_3d_box(0, -0.62f, 0.04f, 0.20f, 0.14f, 0.28f, dark, dark); sceGumPopMatrix();
 
         draw_3d_box(0, 1.04f, 0, bw, bh, 0.34f, suit, suit_d);
-        if (cls == 4 || cls == 5) draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.52f, 0.36f, vest, vest);
+        if (cls == 2 || cls == 5) draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.52f, 0.36f, vest, vest);
         if (cls == 6) draw_3d_box(0, 1.02f, 0.02f, bw + 0.02f, 0.56f, 0.36f, 0xFF355880, 0xFF254060);
         if (cls == 7) draw_3d_box(0, 0.96f, 0, bw + 0.03f, 0.78f, 0.36f, white, 0xFFCCCCCC);
         if (cls == 8) draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.54f, 0.36f, 0xFF3C4C5C, 0xFF283440);
         if (cls == 9) draw_3d_box(0, 1.18f, 0.17f, 0.16f, 0.24f, 0.04f, white, suit_d);
 
-        draw_3d_box(0, 1.56f, 0, 0.30f, 0.32f, 0.30f, (cls == 2) ? 0xFF28282C : skin, (cls == 2) ? 0xFF1A1A1E : skin);
+        draw_3d_box(0, 1.56f, 0, 0.30f, 0.32f, 0.30f, (cls == 3) ? 0xFF28282C : skin, (cls == 3) ? 0xFF1A1A1E : skin);
         if (cls == 1) { draw_3d_box(0, 1.72f, 0.04f, 0.32f, 0.08f, 0.36f, dark, dark); draw_3d_box(0.18f, 1.58f, 0.05f, 0.05f, 0.16f, 0.16f, 0xFF3399FF, 0xFF2266CC); }
         else if (cls == 2) draw_3d_box(0, 1.70f, 0, 0.36f, 0.18f, 0.36f, 0xFF425548, 0xFF2F3E34);
         else if (cls == 3) { draw_3d_box(-0.07f, 1.58f, 0.15f, 0.09f, 0.08f, 0.04f, 0xFF88AAEE, 0xFF4466AA); draw_3d_box(0.07f, 1.58f, 0.15f, 0.09f, 0.08f, 0.04f, 0xFF88AAEE, 0xFF4466AA); }
@@ -624,7 +624,6 @@ int main(void) {
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
 
-    // state: 0=MainMenu, 1=LoadingStats, 2=TeamDoors, 3=ClassBoard, 4=Playing
     int state = 0, menu_drawer = 0, menu_sel = 0, quit_confirm = 0;
     int load_timer = 0, door_sel = 0, char_sel = 5;
     int team = 1, player_class = 5;
@@ -743,7 +742,7 @@ int main(void) {
                 if (fire_cd > 0) fire_cd--;
                 if (hit_marker > 0) hit_marker--;
                 if (msg_timer > 0) msg_timer--;
-if (uber_timer > 0) uber_timer--;
+                if (uber_timer > 0) uber_timer--;
 if (recoil > 0.0f) { recoil -= 0.08f; if (recoil < 0.0f) recoil = 0.0f; }
 if (player_class == 9) {
 if (cloak_active) {
@@ -1086,17 +1085,13 @@ if (uber_timer > 0) draw_box_outline(2, 2, 476, 268, (team == 1) ? 0xFFFFCC44 : 
 if (cloak_active) draw_box_outline(2, 2, 476, 268, 0x88CCCCCC);
 draw_rect(238, 132, 4, 8, hit_marker ? 0xFF2222FF : COL_WHITE);
 draw_rect(236, 134, 8, 4, hit_marker ? 0xFF2222FF : COL_WHITE);
-// Original TF2 HUD bottom-left cross + team badge
 draw_panel(8, 224, 118, 40, (team == 1) ? 0xDD6A4224 : 0xDD24246A);
 draw_rect(18, 232, 10, 24, (hp < 50) ? 0xFF2222EE : 0xFFEEEEEE);
 draw_rect(11, 239, 24, 10, (hp < 50) ? 0xFF2222EE : 0xFFEEEEEE);
-// Bottom-center CTF Intel status
 draw_panel(182, 244, 116, 20, COL_PANEL2);
 draw_rect(188, 248, 28, 12, COL_BLU);
 draw_rect(264, 248, 28, 12, COL_RED);
-// Bottom-right Ammo / Metal / Uber
 draw_panel(340, 224, 132, 40, (team == 1) ? 0xDD6A4224 : 0xDD24246A);
-// Scoreboard overlay on SELECT (Photo 2)
 if (pad.Buttons & PSP_CTRL_SELECT) {
 draw_panel(24, 18, 432, 232, 0xF01C1917);
 draw_rect(32, 24, 204, 22, COL_BLU);
@@ -1113,18 +1108,14 @@ draw_tf_button(175, 130, 130, 22, "CHANGE CLASS", pause_sel == 1, COL_DARK);
 draw_tf_button(175, 158, 130, 22, "MAIN MENU", pause_sel == 2, COL_DARK);
 }
 } else if (state == 0) {
-// Original TF2 Main Menu (Photos 1, 6, 7, 8)
 sceGuClearColor(0xFF28221E);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuDisable(GU_DEPTH_TEST);
-// Warm 3D-like room backdrop
 draw_rect(0, 0, 480, 175, 0xFF3E342C);
 draw_rect(0, 175, 480, 97, 0xFF2B231D);
-draw_rect(350, 35, 95, 140, 0xFF303088); // Pyro silhouette on right
+draw_rect(350, 35, 95, 140, 0xFF303088);
 draw_rect(372, 14, 50, 24, 0xFF2A2A77);
-// Top-right green FIND A GAME button
 draw_tf_button(336, 8, 134, 22, "FIND A GAME", menu_drawer == 0, COL_GREEN);
-// Left Profile & News panels
 draw_panel(14, 44, 210, 46, COL_PANEL);
 draw_rect(22, 51, 32, 32, COL_BLU);
 draw_rect(60, 76, 154, 6, COL_GREEN);
@@ -1146,13 +1137,11 @@ draw_tf_button(135, 150, 95, 24, "YES", menu_sel == 0, COL_DARK);
 draw_tf_button(250, 150, 95, 24, "NO",  menu_sel == 1, COL_DARK);
 }
 } else if (state == 1) {
-// Original TF2 Loading Screen with Class Playtime Chart (Photo 5)
 sceGuClearColor(0xFF221E1B);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuDisable(GU_DEPTH_TEST);
 draw_panel(14, 12, 230, 62, COL_PANEL);
 draw_panel(254, 12, 212, 62, 0xEE354532);
-// Left panel: Class Playtime Bars
 draw_panel(14, 82, 256, 178, COL_PANEL);
 int max_s = 1;
 for (int i = 1; i <= 9; i++) if (class_play_sec[i] > max_s) max_s = class_play_sec[i];
@@ -1161,13 +1150,11 @@ int bw = (class_play_sec[i] * 145) / max_s;
 if (bw < 8) bw = 8;
 draw_rect(24, 104 + (i - 1) * 16, bw, 11, (i % 2 == 1) ? 0xFF4C8CE0 : 0xFF66A4F0);
 }
-// Right panel: Records & Loading progress bar
 draw_panel(278, 82, 188, 178, COL_PANEL);
 int prog = ((150 - load_timer) * 168) / 150;
 draw_rect(288, 236, 168, 10, COL_DARK);
 draw_rect(288, 236, prog, 10, COL_GREEN);
 } else if (state == 2) {
-// Original TF2 Three Team Doors (Random / BLU / RED)
 sceGuClearColor(0xFF282420);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuDisable(GU_DEPTH_TEST);
@@ -1177,13 +1164,12 @@ for (int d = 0; d < 3; d++) {
 int dx = 46 + d * 134;
 int sel = (door_sel == d);
 draw_rect(dx, 50, 118, 178, door_cols[d]);
-draw_rect(dx + 14, 66, 90, 56, 0x55181818); // Door window
-draw_rect(dx + 96, 140, 10, 16, 0xFFBBBBBB); // Handle
+draw_rect(dx + 14, 66, 90, 56, 0x55181818);
+draw_rect(dx + 96, 140, 10, 16, 0xFFBBBBBB);
 draw_box_outline(dx - 2, 48, 122, 182, sel ? COL_ORANGE : COL_BORDER);
 if (sel) draw_box_outline(dx - 3, 47, 124, 184, COL_WHITE);
 }
 } else if (state == 3) {
-// Original TF2 Class Selection with Blackboard (Photo 4)
 sceGuClearColor(0xFF282420);
 sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 sceGuDisable(GU_DEPTH_TEST);
@@ -1193,11 +1179,9 @@ int bx = 20 + (i - 1) * 49;
 draw_rect(bx, 28, 44, 24, (char_sel == i) ? COL_ORANGE : COL_DARK);
 draw_box_outline(bx, 28, 44, 24, (char_sel == i) ? COL_WHITE : COL_BORDER);
 }
-// Green Blackboard on the right
 draw_panel(210, 74, 244, 134, COL_BOARD);
 draw_box_outline(210, 74, 244, 134, 0xFF7A6A58);
 draw_tf_button(318, 224, 136, 26, "DEPLOY (X)", 1, COL_GREEN);
-// Live 3D Character Preview on the left!
 sceGuEnable(GU_DEPTH_TEST);
 sceGuClear(GU_DEPTH_BUFFER_BIT);
 sceGumMatrixMode(GU_PROJECTION); sceGumLoadIdentity();
@@ -1297,7 +1281,6 @@ draw_text_line(354, 248, reload_timer > 0 ? "RELOADING..." : "SELECT: SCORE", CO
 if (pad.Buttons & PSP_CTRL_SELECT) {
 draw_text_line(40, 31, "BLU TEAM (4)", COL_WHITE);
 draw_text_line(252, 31, "RED TEAM (4)", COL_WHITE);
-// Player row
 int py_row = 62;
 int px_col = (team == 1) ? 38 : 250;
 sprintf(buf, "YOU (%s)   %d", class_short[player_class], p_score);
