@@ -483,33 +483,39 @@ void draw_skybox(int map_id, float cam_x, float cam_y, float cam_z, float anim) 
 
     float D = 95.0f;
     Vertex3D* v = (Vertex3D*)sceGuGetMemory(30 * sizeof(Vertex3D));
+    unsigned int top_c, hor_c, gnd_c;
+
     if (map_id == 1) {
-        /* 2Fort: тёплый закатно-дневной скайбокс Badlands */
-        unsigned int top_c = 0xFFE59B52;
-        unsigned int hor_c = 0xFF8EC5F5;
-        unsigned int gnd_c = 0xFF526A84;
-        set_v3d(v, 0, top_c, -D, D, -D); set_v3d(v, 1, top_c,  D, D, -D); set_v3d(v, 2, top_c,  D, D,  D);
-        set_v3d(v, 3, top_c, -D, D, -D); set_v3d(v, 4, top_c,  D, D,  D); set_v3d(v, 5, top_c, -D, D,  D);
+        top_c = 0xFFE59B52;
+        hor_c = 0xFF8EC5F5;
+        gnd_c = 0xFF526A84;
+    } else {
+        top_c = 0xFF1A100C;
+        hor_c = 0xFF422A1E;
+        gnd_c = 0xFF141110;
+    }
 
-        set_v3d(v, 6, hor_c, -D, -15, -D); set_v3d(v, 7, hor_c,  D, -15, -D); set_v3d(v, 8, top_c,  D,  D, -D);
-        set_v3d(v, 9, hor_c, -D, -15, -D); set_v3d(v,10, top_c,  D,  D, -D); set_v3d(v,11, top_c, -D,  D, -D);
+    set_v3d(v, 0, top_c, -D, D, -D); set_v3d(v, 1, top_c,  D, D, -D); set_v3d(v, 2, top_c,  D, D,  D);
+    set_v3d(v, 3, top_c, -D, D, -D); set_v3d(v, 4, top_c,  D, D,  D); set_v3d(v, 5, top_c, -D, D,  D);
 
-        set_v3d(v,12, hor_c,  D, -15,  D); set_v3d(v,13, hor_c, -D, -15,  D); set_v3d(v,14, top_c, -D,  D,  D);
-        set_v3d(v,15, hor_c,  D, -15,  D); set_v3d(v,16, top_c, -D,  D,  D); set_v3d(v,17, top_c,  D,  D,  D);
+    set_v3d(v, 6, hor_c, -D, -15, -D); set_v3d(v, 7, hor_c,  D, -15, -D); set_v3d(v, 8, top_c,  D,  D, -D);
+    set_v3d(v, 9, hor_c, -D, -15, -D); set_v3d(v,10, top_c,  D,  D, -D); set_v3d(v,11, top_c, -D,  D, -D);
 
-        set_v3d(v,18, hor_c, -D, -15,  D); set_v3d(v,19, hor_c, -D, -15, -D); set_v3d(v,20, top_c, -D,  D, -D);
-        set_v3d(v,21, hor_c, -D, -15,  D); set_v3d(v,22, top_c, -D,  D, -D); set_v3d(v,23, top_c, -D,  D,  D);
+    set_v3d(v,12, hor_c,  D, -15,  D); set_v3d(v,13, hor_c, -D, -15,  D); set_v3d(v,14, top_c, -D,  D,  D);
+    set_v3d(v,15, hor_c,  D, -15,  D); set_v3d(v,16, top_c, -D,  D,  D); set_v3d(v,17, top_c,  D,  D,  D);
 
-        set_v3d(v,24, hor_c,  D, -15, -D); set_v3d(v,25, hor_c,  D, -15,  D); set_v3d(v,26, top_c,  D,  D,  D);
+    set_v3d(v,18, hor_c, -D, -15,  D); set_v3d(v,19, hor_c, -D, -15, -D); set_v3d(v,20, top_c, -D,  D, -D);
+    set_v3d(v,21, hor_c, -D, -15,  D); set_v3d(v,22, top_c, -D,  D, -D); set_v3d(v,23, top_c, -D,  D,  D);
+
+    set_v3d(v,24, hor_c,  D, -15, -D); set_v3d(v,25, hor_c,  D, -15,  D); set_v3d(v,26, top_c,  D,  D,  D);
 set_v3d(v,27, hor_c,  D, -15, -D); set_v3d(v,28, top_c,  D,  D,  D); set_v3d(v,29, top_c,  D,  D, -D);
 sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 30, 0, v);
 draw_3d_box(0, -45.0f, 0, D * 2.0f, 60.0f, D * 2.0f, gnd_c, gnd_c);
-/* Далёкие скалы и силуэты каньона /
+if (map_id == 1) {
 draw_3d_box(-55.0f, -6.0f, -86.0f, 48.0f, 22.0f, 8.0f, 0xFF6B85A4, 0xFF566E8C);
 draw_3d_box( 48.0f, -5.0f, -86.0f, 54.0f, 26.0f, 8.0f, 0xFF657F9E, 0xFF526A88);
 draw_3d_box(-52.0f, -6.0f,  86.0f, 50.0f, 22.0f, 8.0f, 0xFF6B85A4, 0xFF566E8C);
 draw_3d_box( 52.0f, -5.0f,  86.0f, 48.0f, 25.0f, 8.0f, 0xFF657F9E, 0xFF526A88);
-/ Яркое солнце и плывущие облака /
 draw_3d_box(36.0f, 44.0f, -85.0f, 11.0f, 11.0f, 2.0f, 0xFFFFEEAA, 0xFFFFDD88);
 float drift = sinf(anim * 0.08f) * 8.0f;
 draw_3d_box(-35.0f + drift, 38.0f, -82.0f, 26.0f, 4.5f, 4.0f, 0xEEFFFFFF, 0xDDEEF4FF);
@@ -517,23 +523,6 @@ draw_3d_box( 18.0f - drift, 46.0f, -82.0f, 32.0f, 5.0f, 4.0f, 0xEEFFFFFF, 0xDDEE
 draw_3d_box(-22.0f - drift, 40.0f,  82.0f, 28.0f, 4.5f, 4.0f, 0xEEFFFFFF, 0xDDEEF4FF);
 draw_3d_box( 30.0f + drift, 36.0f,  82.0f, 24.0f, 4.0f, 4.0f, 0xEEFFFFFF, 0xDDEEF4FF);
 } else {
-/ Doublecross: ночной скайбокс с градиентом, луной, звёздами и огнями города */
-unsigned int top_c = 0xFF1A100C;
-unsigned int hor_c = 0xFF422A1E;
-unsigned int gnd_c = 0xFF141110;
-set_v3d(v, 0, top_c, -D, D, -D); set_v3d(v, 1, top_c,  D, D, -D); set_v3d(v, 2, top_c,  D, D,  D);
-set_v3d(v, 3, top_c, -D, D, -D); set_v3d(v, 4, top_c,  D, D,  D); set_v3d(v, 5, top_c, -D, D,  D);
-set_v3d(v, 6, hor_c, -D, -15, -D); set_v3d(v, 7, hor_c,  D, -15, -D); set_v3d(v, 8, top_c,  D,  D, -D);
-set_v3d(v, 9, hor_c, -D, -15, -D); set_v3d(v,10, top_c,  D,  D, -D); set_v3d(v,11, top_c, -D,  D, -D);
-set_v3d(v,12, hor_c,  D, -15,  D); set_v3d(v,13, hor_c, -D, -15,  D); set_v3d(v,14, top_c, -D,  D,  D);
-set_v3d(v,15, hor_c,  D, -15,  D); set_v3d(v,16, top_c, -D,  D,  D); set_v3d(v,17, top_c,  D,  D,  D);
-set_v3d(v,18, hor_c, -D, -15,  D); set_v3d(v,19, hor_c, -D, -15, -D); set_v3d(v,20, top_c, -D,  D, -D);
-set_v3d(v,21, hor_c, -D, -15,  D); set_v3d(v,22, top_c, -D,  D, -D); set_v3d(v,23, top_c, -D,  D,  D);
-set_v3d(v,24, hor_c,  D, -15, -D); set_v3d(v,25, hor_c,  D, -15,  D); set_v3d(v,26, top_c,  D,  D,  D);
-set_v3d(v,27, hor_c,  D, -15, -D); set_v3d(v,28, top_c,  D,  D,  D); set_v3d(v,29, top_c,  D,  D, -D);
-sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 30, 0, v);
-draw_3d_box(0, -45.0f, 0, D * 2.0f, 60.0f, D * 2.0f, gnd_c, gnd_c);
-/* Полная луна и звёзды /
 draw_3d_box(-34.0f, 46.0f, -84.0f, 9.5f, 9.5f, 2.0f, 0xFFFFF4DC, 0xFFEEDDBB);
 draw_3d_box(-52.0f, 54.0f, -84.0f, 1.4f, 1.4f, 1.4f, 0xFFFFFFFF, 0xFFFFFFFF);
 draw_3d_box(-12.0f, 60.0f, -84.0f, 1.6f, 1.6f, 1.6f, 0xFFFFEECC, 0xFFFFEECC);
@@ -542,7 +531,6 @@ draw_3d_box( 54.0f, 44.0f, -84.0f, 1.5f, 1.5f, 1.5f, 0xFFFFEECC, 0xFFFFEECC);
 draw_3d_box(-44.0f, 48.0f,  84.0f, 1.5f, 1.5f, 1.5f, 0xFFFFFFFF, 0xFFFFFFFF);
 draw_3d_box( 16.0f, 58.0f,  84.0f, 1.4f, 1.4f, 1.4f, 0xFFFFEECC, 0xFFFFEECC);
 draw_3d_box( 48.0f, 50.0f,  84.0f, 1.6f, 1.6f, 1.6f, 0xFFFFFFFF, 0xFFFFFFFF);
-/ Ночные силуэты гор и огни в ущелье */
 draw_3d_box(-84.0f, -4.0f, -25.0f, 8.0f, 26.0f, 55.0f, 0xFF281C18, 0xFF1E1512);
 draw_3d_box( 84.0f, -3.0f,  25.0f, 8.0f, 28.0f, 55.0f, 0xFF281C18, 0xFF1E1512);
 draw_3d_box(-79.0f, -8.0f, -18.0f, 1.5f, 1.5f, 1.5f, 0xFF44AAFF, 0xFF44AAFF);
@@ -755,7 +743,8 @@ draw_3d_box(0, 0.96f, 0, bw + 0.03f, 0.78f, 0.36f, white, 0xFFCCCCCC);
 draw_3d_box(0, 1.22f, 0.18f, 0.08f, 0.22f, 0.03f, suit_d, suit_d);
 draw_3d_box(0, 1.10f, -0.24f, 0.32f, 0.48f, 0.18f, met, dark);
 } else if (cls == 8) {
-draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.54f, 0.36f, 0xFF3C4C5C, 0xFF283440);
+draw_3d_box(0, 1.06f, 0.02f, bw + 0.03f, 0.54f, 0.36f, 0xFF3C4C5
+C, 0xFF283440);
 draw_3d_box(0.15f, 1.14f, 0.18f, 0.10f, 0.16f, 0.05f, yel, dark);
 draw_3d_box(0.0f, 1.08f, -0.20f, 0.24f, 0.42f, 0.12f, 0xFF3E3A36, dark);
 } else if (cls == 9) {
@@ -1052,7 +1041,6 @@ void setup_match_bots(int player_team, int player_class) {
         int bc = is_ally ? *(ally_cls + b) : *(enemy_cls + (b - 4));
         int br = 0;
 
-        /* Разведданные может охранять ТОЛЬКО бот с классом Инженер с шансом 50% */
         if (bc == 6) {
             if (is_ally && !ally_guard_used && (rand() % 2) == 0) {
                 br = 1; ally_guard_used = 1;
@@ -1135,7 +1123,7 @@ int main(void) {
     int load_timer = 0, door_sel = 0, char_sel = 2;
     int team = 1, player_class = 2;
     int hp = 200, max_hp = 200, clip = 4, reserve = 20;
-int fire_cd = 0, reload_timer = 0, hit_marker = 0, msg_timer = 0, respawn_timer = 0, burn_timer = 0;
+    int fire_cd = 0, reload_timer = 0, hit_marker = 0, msg_timer = 0, respawn_timer = 0, burn_timer = 0;
 int blu_caps = 0, red_caps = 0, player_has_intel = 0;
 int p_kills = 0, p_deaths = 0, p_score = 0;
 int match_active = 0, hurt_flash = 0, spec_idx = 0;
@@ -1436,7 +1424,6 @@ float rspd = (player_class == 2) ? 0.48f : 0.42f;
 spawn_rocket(px + fx * 0.6f, py + eye_h, pz + fz * 0.6f, fx * rspd, sinf(pitch) * rspd, fz * rspd, team, (player_class == 4) ? 1 : 0);
 } else {
 if (player_class == 3) {
-/* Огонь огнемёта Пиро /
 for (int fl = 0; fl < 2; fl++) {
 float spx = ((rand() % 14) - 7) * 0.11f;
 float spy = ((rand() % 10) - 5) * 0.09f;
@@ -1445,7 +1432,6 @@ px + fx * 7.2f + spx, py + eye_h + sinf(pitch) * 4.0f + spy, pz + fz * 7.2f + sp
 (fl == 0) ? 0xEE2288FF : 0xEE44CCFF, 5);
 }
 } else if (player_class != 9) {
-/ Видимая пуля-трассер при выстреле */
 unsigned int bcol = (team == 1) ? 0xEEFFDD66 : 0xEE6688FF;
 spawn_tracer(px + fx * 0.55f + rx * 0.14f, py + eye_h - 0.10f, pz + fz * 0.55f + rz * 0.14f,
 px + fx * max_r, py + eye_h + sinf(pitch) * max_r, pz + fz * max_r, bcol, 3);
@@ -1550,7 +1536,6 @@ continue;
 }
 if (bot->fire_cd > 0) bot->fire_cd--;
 if (bot->dodge_timer > 0) bot->dodge_timer--;
-/* Лечение союзников ботом-Медиком /
 if (bot->cls == 7 && (frame_tick % 10 == 0)) {
 if (bot->team == team && respawn_timer == 0 && (hp < max_hp || burn_timer > 0) && dist_2d(bot->x - px, bot->z - pz) < 7.5f &&
 has_line_of_sight(bot->x, bot->y + 1.2f, bot->z, px, py + 1.2f, pz)) {
@@ -1559,7 +1544,7 @@ burn_timer = 0;
 spawn_tracer(bot->x, bot->y + 1.15f, bot->z, px, py + 1.15f, pz, (bot->team == 1) ? 0xFFFFAA44 : 0xFF4444FF, 4);
 }
 for (int a = 0; a < MAX_BOTS; a++) {
-Bot ally = bots + a;
+Bot* ally = bots + a;
 if (a != b && ally->active && ally->dead_timer == 0 && ally->team == bot->team && (ally->hp < ally->max_hp || ally->burn_timer > 0) &&
 dist_2d(bot->x - ally->x, bot->z - ally->z) < 7.5f && has_line_of_sight(bot->x, bot->y + 1.2f, bot->z, ally->x, ally->y + 1.2f, ally->z)) {
 ally->hp += 3; if (ally->hp > ally->max_hp) ally->hp = ally->max_hp;
@@ -1569,7 +1554,6 @@ break;
 }
 }
 }
-/* Сбор припасов игроком-ботом при прохождении мимо */
 for (int p = 0; p < 6; p++) {
 if (AT(health_boxes, p).timer == 0 && (bot->hp < bot->max_hp || bot->burn_timer > 0) &&
 dist_2d(bot->x - AT(health_boxes, p).x, bot->z - AT(health_boxes, p).z) < 1.3f && fabsf(bot->y - AT(health_boxes, p).y) < 1.5f) {
@@ -1588,15 +1572,9 @@ if (AT(lockers, lk).team == bot->team && dist_2d(bot->x - AT(lockers, lk).x, bot
 bot->hp = bot->max_hp; bot->ammo = bot->max_ammo; bot->burn_timer = 0;
 }
 }
-/* Поиск видимого врага или вражеской турели /
-int target_kind = 0; / 1=игрок, 2=вражеский бот, 3=турель */
+int target_kind = 0;
 int target_idx = -1;
 float etx = 0.0f, ety = 0.0f, etz = 0.0f;
-                    int target_kind = 0;
-                    int target_idx = -1;
-                    float etx = 0.0f, ety = 0.0f, etz = 0.0f;
-                    float best_ed = 34.0f;
-    
 float best_ed = 34.0f;
 if (bot->team != team && respawn_timer == 0 && !cloak_active) {
 float dp = dist_2d(px - bot->x, pz - bot->z);
@@ -1612,7 +1590,6 @@ if (de < best_ed && fabsf(eb->y - bot->y) < 4.5f && has_line_of_sight(bot->x, bo
 best_ed = de; target_kind = 2; target_idx = e; etx = eb->x; ety = eb->y; etz = eb->z;
 }
 }
-/* Если соперник видит вражескую турель — для него главная цель уничтожить её! */
 if (bot->team != team && sentry_active && sentry_hp > 0) {
 float ds = dist_2d(sentry_x - bot->x, sentry_z - bot->z);
 if (ds < 32.0f && fabsf(sentry_y - bot->y) < 4.5f && has_line_of_sight(bot->x, bot->y + 1.3f, bot->z, sentry_x, sentry_y + 0.8f, sentry_z)) {
@@ -1634,7 +1611,6 @@ if (bot->wp == 0) {
 tx = gx + ((bot->team == 1) ? 2.5f : -2.5f); tz = gz;
 if (dist_2d(bot->x - tx, bot->z - tz) < 1.3f) bot->wp = 1;
 } else if ((low_hp || low_ammo) && !bot->has_intel) {
-/* ИИ идёт за припасами при низком ХП или отсутствии патронов /
 int best_p = -1;
 float best_pd = 999.0f;
 for (int p = 0; p < 6; p++) {
@@ -1652,10 +1628,8 @@ tx = AT(lockers, lk).x + ((bot->team == 1) ? 1.2f : -1.2f);
 tz = AT(lockers, lk).z;
 }
 } else if (target_kind == 3 && best_ed > 6.5f) {
-/ Идём на дистанцию атаки турели /
 tx = sentry_x; tz = sentry_z;
 } else if (bot->role == 1 && bot->cls == 6 && !bot->has_intel) {
-/ Охрана разведданных ТОЛЬКО ботом-Инженером /
 float pat_x = h_ix + ((frame_tick / 180) % 2 == 0 ? -4.5f : 1.5f) * hsign;
 float pat_z = h_iz - 1.5f * hsign;
 if (bot->wp == 1) {
@@ -1665,7 +1639,6 @@ if (dist_2d(bot->x - tx, bot->z - tz) < 1.6f) bot->wp = 2;
 tx = pat_x; tz = pat_z;
 }
 } else if (target_kind != 0 && !bot->has_intel && best_ed > 5.5f && (b % 2 == 1)) {
-/ Половина ботов активно преследует и убивает соперников */
 tx = etx; tz = etz;
 } else {
 if (bot->has_intel) {
@@ -1717,7 +1690,6 @@ bot->walk += 0.18f;
 vx = (bdx / bdist) * step;
 vz = (bdz / bdist) * step;
 }
-/* Уклонение ботов от атак в бою */
 if (target_kind != 0 && setup_timer == 0) {
 if (bot->dodge_timer == 0) {
 bot->dodge_timer = 22 + (rand() % 28);
@@ -1764,7 +1736,6 @@ bot->deaths++;
 bot->burn_timer = 0;
 continue;
 }
-/* Честная стрельба ботов (урон и скорострельность как у игрока + видимые пули/ракеты/огонь) */
 if (target_kind != 0 && bot->fire_cd == 0 && bot->ammo > 0) {
 int bdmg, bcd; float brange;
 get_fair_weapon_stats(bot->cls, &bdmg, &bcd, &brange);
@@ -1919,7 +1890,6 @@ cam_z = sb->z + cosf(cam_yaw) * 2.4f;
 cam_x += (((rand() % 200) - 100) * 0.01f) * cam_shake;
 cam_y += (((rand() % 200) - 100) * 0.01f) * cam_shake;
 }
-/* Дальность прорисовки увеличена до 260.0f, чтобы не пропадали пол и стены */
 sceGumMatrixMode(GU_PROJECTION); sceGumLoadIdentity();
 sceGumPerspective(fov, 480.0f / 272.0f, 0.15f, 260.0f);
 sceGumMatrixMode(GU_VIEW); sceGumLoadIdentity();
