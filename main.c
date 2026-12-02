@@ -1735,7 +1735,7 @@ int has_target = 0, target_is_player = 0, target_bot = -1, target_is_sentry = 0,
 if (*p_alive && p_team != b->team && !p_cloak && !is_in_spawn_zone(*px, *pz, p_team)) {
 float d = dist_2d(*px - b->x, *pz - b->z);
 if (d < best_d && has_line_of_sight(b->x, b->y + 1.3f, b->z, *px, *py + 1.2f, *pz)) {
-best_d = d; tx = *px; ty = *py + 1.2f; tz = pz;
+best_d = d; tx = *px; ty = *py + 1.2f; tz = *pz;
 has_target = 1; target_is_player = 1;
 }
 }
