@@ -2537,7 +2537,7 @@ kill_feed_timer = 180; snprintf(kill_feed_text, 48, "YOU WERE BLOWN UP");
 }
 }
 for (int b = 0; b < MAX_BOTS; b++) {
-Bot eb = bots + b;
+Bot* eb = bots + b;
 if (eb->active && eb->dead_timer == 0 && eb->team != rk->team && eb->uber_timer == 0 && !is_in_spawn_zone(eb->x, eb->z, eb->team) &&
 dist_2d(eb->x - rk->x, eb->z - rk->z) < 3.4f && fabsf(eb->y - rk->y) < 2.6f) {
 int ed = (rk->kind == 1) ? 75 : 65;
