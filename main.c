@@ -1645,7 +1645,7 @@ if (d < best_ally_d) { best_ally_d = d; ally_idx = a; ally_is_player = 0; }
 }
 if (ally_is_player) {
 if (*p_hp < p_max_hp) (*p_hp)++;
-spawn_tracer(b->x, b->y + 1.1f, b->z, *px, *py + 1.0f, pz, (b->team == 1) ? 0xFFFFAA44 : 0xFF4444FF, 2);
+spawn_tracer(b->x, b->y + 1.1f, b->z, *px, *py + 1.0f, *pz, (b->team == 1) ? 0xFFFFAA44 : 0xFF4444FF, 2);
 } else if (ally_idx >= 0) {
 Bot* ab = bots + ally_idx;
 if (ab->hp < ab->max_hp) ab->hp++;
@@ -2107,7 +2107,7 @@ draw_text_gu(252, 46, "RED TEAM", COL_WHITE, 1);
 draw_text_gu(380, 46, "K/D  PTS", COL_WHITE, 1);
 int row_b = 0, row_r = 0;
 char line[48];
-snprintf(line, sizeof(line), "YOU (%c) %d/%d %d", *(get_class_name(p_cls), p_kills, p_deaths, p_score);
+snprintf(line, sizeof(line), "YOU (%c) %d/%d %d", *(get_class_name(p_cls)), p_kills, p_deaths, p_score);
 if (p_team == 1) {
 draw_text_gu(46, 64 + row_b * 18, line, COL_ORANGE, 1); row_b++;
 } else {
