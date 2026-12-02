@@ -498,8 +498,7 @@ if (c >= 'a' && c <= 'z') c -= 32;
 *r0=0; *r1=0; *r2=0; *r3=0; *r4=0; *r5=0; *r6=0;
 if (c=='A') { *r0=0x0E;*r1=0x11;*r2=0x11;*r3=0x1F;*r4=0x11;*r5=0x11;*r6=0x11; }
 else if (c=='B') { *r0=0x1E;*r1=0x11;*r2=0x11;*r3=0x1E;*r4=0x11;*r5=0x11;*r6=0x1E; }
-else if (c=='C') { *r0=0x0E;*r1=0x11;*r2=0x10;*r3=0x
-10;*r4=0x10;*r5=0x11;*r6=0x0E; }
+else if (c=='C') { *r0=0x0E;*r1=0x11;*r2=0x10;*r3=0x10;*r4=0x10;*r5=0x11;*r6=0x0E; }
 else if (c=='D') { *r0=0x1C;*r1=0x12;*r2=0x11;*r3=0x11;*r4=0x11;*r5=0x12;*r6=0x1C; }
 else if (c=='E') { *r0=0x1F;*r1=0x10;*r2=0x10;*r3=0x1E;*r4=0x10;*r5=0x10;*r6=0x1F; }
 else if (c=='F') { *r0=0x1F;*r1=0x10;*r2=0x10;*r3=0x1E;*r4=0x10;*r5=0x10;*r6=0x10; }
@@ -1215,7 +1214,7 @@ AT(bots, b) = (Bot){
 0, 0, 0, 200,
 0, 150, 0, 0.0f, 0.0f, 0.0f, 0.0f,
 0, 1.0f,
-sx, 0.0f, sz + off, 0.0f, (bt == 1) ? spawn_blu_yaw : spawn_red_yaw, 0.0f, 0.0f, sx, sz + off, get_bot_name(b)
+sx, 0.0f, sz + off, (bt == 1) ? spawn_blu_yaw : spawn_red_yaw, 0.0f, 0.0f, sx, sz + off, get_bot_name(b)
 };
 }
 free(ally_cls);
@@ -1575,7 +1574,7 @@ best_d = ad; healing_target = b;
 }
 }
 if (healing_target >= 0) {
-Bot ally = bots + healing_target;
+Bot* ally = bots + healing_target;
 if (ally->hp < ally->max_hp && (frame_tick % 6 == 0)) ally->hp += 2;
 if (ally->burn_timer > 0) ally->burn_timer = 0;
 if (uber_timer == 0 && uber_charge < 100 && (frame_tick % 5 == 0)) uber_charge++;
