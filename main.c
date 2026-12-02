@@ -1208,14 +1208,26 @@ float sz = (bt == 1) ? spawn_blu_z : spawn_red_z;
 float off = ((b % 5) - 2.0f) * 0.9f;
 int mhp = get_class_hp(bc);
 int mclip = get_class_clip(bc);
-AT(bots, b) = (Bot){
-1, bt, bc, mhp, mhp, mclip, mclip,
-0, 20 + (b * 10), 0, 0, br, 0, 0, 0, 0,
-0, 0, 0, 200,
-0, 150, 0, 0.0f, 0.0f, 0.0f, 0.0f,
-0, 1.0f,
-sx, 0.0f, sz + off, (bt == 1) ? spawn_blu_yaw : spawn_red_yaw, 0.0f, 0.0f, sx, sz + off, get_bot_name(b)
-};
+        memset(bots + b, 0, sizeof(Bot));
+        AT(bots, b).active = 1;
+        AT(bots, b).team = bt;
+        AT(bots, b).cls = bc;
+        AT(bots, b).hp = mhp;
+        AT(bots, b).max_hp = mhp;
+        AT(bots, b).ammo = mclip;
+        AT(bots, b).max_ammo = mclip;
+        AT(bots, b).fire_cd = 20 + (b * 10);
+        AT(bots, b).role = br;
+        AT(bots, b).metal = 200;
+        AT(bots, b).sentry_hp = 150;
+        AT(bots, b).dodge_dir = 1.0f;
+        AT(bots, b).x = sx;
+        AT(bots, b).y = 0.0f;
+        AT(bots, b).z = sz + off;
+        AT(bots, b).yaw = (bt == 1) ? spawn_blu_yaw : spawn_red_yaw;
+        AT(bots, b).last_x = sx;
+        AT(bots, b).last_z = sz + off;
+        AT(bots, b).name = get_bot_name(b);
 }
 free(ally_cls);
 free(enemy_cls);
