@@ -2309,7 +2309,6 @@ draw_text_2d(186, 115 + i * 26, (pause_sel == i) ? 0xFFFFFFFF : 0xFFBFB5A4, p_op
 }
 sceDisplayWaitVblankStart();
 fbp0 = sceGuSwapBuffers();
-}
 free(hud_msg);
 free(buf);
 free(class_play_sec);
