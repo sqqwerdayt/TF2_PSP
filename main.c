@@ -2513,7 +2513,7 @@ hit = 1;
 if (rk->team != player_team && !player_dead && !is_in_spawn_zone(cam_x, cam_z, player_team) &&
 dist_2d(rk->x - cam_x, rk->z - cam_z) < 0.9f && fabsf(rk->y - (cam_y - 0.7f)) < 1.15f) hit = 1;
 for (int b = 0; b < MAX_BOTS; b++) {
-Bot eb = bots + b;
+Bot* eb = bots + b;
 if (eb->active && eb->dead_timer == 0 && eb->team != rk->team && !is_in_spawn_zone(eb->x, eb->z, eb->team) &&
 dist_2d(rk->x - eb->x, rk->z - eb->z) < 0.9f && fabsf(rk->y - (eb->y + 1.0f)) < 1.15f) hit = 1;
 }
