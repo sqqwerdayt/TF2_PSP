@@ -1517,11 +1517,11 @@ if (b->dead_timer > 0) continue;
 if (b->uber_timer > 0) b->uber_timer--;
 if (b->cloak_timer > 0) {
 b->cloak_timer--;
-if (*p_alive && p_team != b->team && dist_2d(*px - b->x, *pz - b->z) < 1.15f && fabsf(py - b->y) < 1.6f) {
+if (*p_alive && p_team != b->team && dist_2d(*px - b->x, *pz - b->z) < 1.15f && fabsf(*py - b->y) < 1.6f) {
 b->cloak_timer = 0;
 }
 for (int e = 0; e < MAX_BOTS; e++) {
-Bot eb = bots + e;
+Bot* eb = bots + e;
 if (eb->active && eb->dead_timer == 0 && eb->team != b->team) {
 if (dist_2d(eb->x - b->x, eb->z - b->z) < 1.15f && fabsf(eb->y - b->y) < 1.6f) {
 b->cloak_timer = 0;
@@ -1539,10 +1539,10 @@ if (b->sentry_cd > 0) b->sentry_cd--;
 if (b->disp_active && b->disp_hp > 0) {
 if (*p_alive && p_team == b->team && dist_2d(*px - b->disp_x, *pz - b->disp_z) < 2.6f && fabsf(*py - b->disp_y) < 1.8f) {
 if (*p_hp < p_max_hp && (b->sentry_cd % 15 == 0)) *p_hp += 2;
-if (*p_hp > p_max_hp) p_hp = p_max_hp;
+if (*p_hp > p_max_hp) *p_hp = p_max_hp;
 }
 for (int a = 0; a < MAX_BOTS; a++) {
-Bot ab = bots + a;
+Bot* ab = bots + a;
 if (ab->active && ab->dead_timer == 0 && ab->team == b->team) {
 if (dist_2d(ab->x - b->disp_x, ab->z - b->disp_z) < 2.6f && fabsf(ab->y - b->disp_y) < 1.8f) {
 if (ab->hp < ab->max_hp && (b->sentry_cd % 15 == 0)) ab->hp += 3;
@@ -1564,7 +1564,7 @@ s_best = d; s_tx = *px; s_ty = *py + 1.1f; s_tz = pz; s_has_target = 1; s_target
 }
 }
 for (int e = 0; e < MAX_BOTS; e++) {
-Bot eb = bots + e;
+Bot* eb = bots + e;
 if (eb->active && eb->dead_timer == 0 && eb->team != b->team && eb->cloak_timer == 0 && !is_in_spawn_zone(eb->x, eb->z, eb->team)) {
 float d = dist_2d(eb->x - b->sentry_x, eb->z - b->sentry_z);
 if (d < s_best && has_line_of_sight(b->sentry_x, b->sentry_y + 0.8f, b->sentry_z, eb->x, eb->y + 1.1f, eb->z)) {
@@ -1637,7 +1637,7 @@ float d = dist_2d(*px - b->x, pz - b->z);
 if (d < best_ally_d) { best_ally_d = d; ally_is_player = 1; }
 }
 for (int a = 0; a < MAX_BOTS; a++) {
-Bot ab = bots + a;
+Bot* ab = bots + a;
 if (a != i && ab->active && ab->dead_timer == 0 && ab->team == b->team && ab->hp < ab->max_hp) {
 float d = dist_2d(ab->x - b->x, ab->z - b->z);
 if (d < best_ally_d) { best_ally_d = d; ally_idx = a; ally_is_player = 0; }
@@ -1647,7 +1647,7 @@ if (ally_is_player) {
 if (*p_hp < p_max_hp) (*p_hp)++;
 spawn_tracer(b->x, b->y + 1.1f, b->z, *px, *py + 1.0f, pz, (b->team == 1) ? 0xFFFFAA44 : 0xFF4444FF, 2);
 } else if (ally_idx >= 0) {
-Bot ab = bots + ally_idx;
+Bot* ab = bots + ally_idx;
 if (ab->hp < ab->max_hp) ab->hp++;
 spawn_tracer(b->x, b->y + 1.1f, b->z, ab->x, ab->y + 1.0f, ab->z, (b->team == 1) ? 0xFFFFAA44 : 0xFF4444FF, 2);
 if (b->uber_charge >= 100 && ab->hp < ab->max_hp / 2) {
@@ -1740,7 +1740,7 @@ has_target = 1; target_is_player = 1;
 }
 }
 for (int e = 0; e < MAX_BOTS; e++) {
-Bot eb = bots + e;
+Bot* eb = bots + e;
 if (eb->active && eb->dead_timer == 0 && eb->team != b->team && eb->cloak_timer == 0 && !is_in_spawn_zone(eb->x, eb->z, eb->team)) {
 float d = dist_2d(eb->x - b->x, eb->z - b->z);
 if (d < best_d && has_line_of_sight(b->x, b->y + 1.3f, b->z, eb->x, eb->y + 1.2f, eb->z)) {
@@ -2107,7 +2107,7 @@ draw_text_gu(252, 46, "RED TEAM", COL_WHITE, 1);
 draw_text_gu(380, 46, "K/D  PTS", COL_WHITE, 1);
 int row_b = 0, row_r = 0;
 char line[48];
-snprintf(line, sizeof(line), "YOU (%c) %d/%d %d", get_class_name(p_cls), p_kills, p_deaths, p_score);
+snprintf(line, sizeof(line), "YOU (%c) %d/%d %d", *(get_class_name(p_cls), p_kills, p_deaths, p_score);
 if (p_team == 1) {
 draw_text_gu(46, 64 + row_b * 18, line, COL_ORANGE, 1); row_b++;
 } else {
@@ -2115,7 +2115,7 @@ draw_text_gu(250, 64 + row_r * 18, line, COL_ORANGE, 1); row_r++;
 }
 if (bots) {
 for (int i = 0; i < MAX_BOTS; i++) {
-Bot b = bots + i;
+Bot* b = bots + i;
 if (!b->active) continue;
 snprintf(line, sizeof(line), "%-9.9s %d/%d %d", b->name, b->kills, b->deaths, b->score);
 if (b->team == 1 && row_b < 7) {
