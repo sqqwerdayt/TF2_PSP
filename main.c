@@ -1114,8 +1114,7 @@ unsigned int vest = 0xFF484440, met = 0xFF5A626A, dark = 0xFF22252A, white = 0xF
 if (uber > 0) {
 suit = (team == 1) ? 0xFFFFCC66 : 0xFF6666FF;
 suit_d = (team == 1) ? 0xFFFF9922 : 0xFF2222FF;
-skin = (team == 1) ? 0xFFFFDD
-88 : 0xFF8888FF;
+skin = (team == 1) ? 0xFFFFDD88 : 0xFF8888FF;
 pants = suit_d; vest = suit;
 }
 float sw = sinf(walk_phase) * 0.38f;
@@ -2756,7 +2755,7 @@ hit = 1;
 if (rk->team != player_team && !player_dead && !is_in_spawn_zone(cam_x, cam_z, player_team) &&
 dist_2d(rk->x - cam_x, rk->z - cam_z) < 0.9f && fabsf(rk->y - (cam_y - 0.7f)) < 1.15f) hit = 1;
 for (int b = 0; b < MAX_BOTS; b++) {
-Bot eb = bots + b;
+Bot* eb = bots + b;
 if (eb->active && eb->dead_timer == 0 && eb->team != rk->team && !is_in_spawn_zone(eb->x, eb->z, eb->team) &&
 dist_2d(rk->x - eb->x, rk->z - eb->z) < 0.9f && fabsf(rk->y - (eb->y + 1.0f)) < 1.15f) hit = 1;
 }
