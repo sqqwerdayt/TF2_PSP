@@ -1560,7 +1560,7 @@ int s_has_target = 0, s_target_is_player = 0, s_target_bot = -1;
 if (*p_alive && p_team != b->team && !p_cloak && !is_in_spawn_zone(*px, *pz, p_team)) {
 float d = dist_2d(*px - b->sentry_x, *pz - b->sentry_z);
 if (d < s_best && has_line_of_sight(b->sentry_x, b->sentry_y + 0.8f, b->sentry_z, *px, *py + 1.1f, *pz)) {
-s_best = d; s_tx = *px; s_ty = *py + 1.1f; s_tz = pz; s_has_target = 1; s_target_is_player = 1;
+s_best = d; s_tx = *px; s_ty = *py + 1.1f; s_tz = *pz; s_has_target = 1; s_target_is_player = 1;
 }
 }
 for (int e = 0; e < MAX_BOTS; e++) {
@@ -1633,7 +1633,7 @@ if (b->uber_charge < 100 && (i + (int)(b->walk * 10.0f)) % 12 == 0) b->uber_char
 float best_ally_d = 7.5f;
 int ally_idx = -1, ally_is_player = 0;
 if (*p_alive && p_team == b->team && *p_hp < p_max_hp) {
-float d = dist_2d(*px - b->x, pz - b->z);
+float d = dist_2d(*px - b->x, *pz - b->z);
 if (d < best_ally_d) { best_ally_d = d; ally_is_player = 1; }
 }
 for (int a = 0; a < MAX_BOTS; a++) {
