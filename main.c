@@ -68,6 +68,8 @@ int sentry_active,sentry_hp,sentry_cd;
 float sentry_x,sentry_y,sentry_z,sentry_yaw;
 int disp_active,disp_hp,disp_cd;
 float disp_x,disp_y,disp_z;
+int tele_in_active,tele_out_active,tele_in_hp,tele_out_hp,tele_cd;
+float tele_in_x,tele_in_y,tele_in_z,tele_out_x,tele_out_y,tele_out_z;
 int sniper_zoom,jump_cd,on_ground;
 int dodge_timer;
 float dodge_dir;
@@ -1219,6 +1221,15 @@ draw_3d_box(0,0.24f,0,0.24f,0.08f,0.08f,0xFFAAAAAA,0xFF777777);
 draw_3d_box(-0.22f,0.21f,0,0.08f,0.05f,0.14f,0xFFDDDDDD,0xFF999999);
 draw_3d_box(0.22f,0.21f,0,0.08f,0.05f,0.14f,0xFFDDDDDD,0xFF999999);
 sceGumPopMatrix();
+}void draw_teleporter(float x,float y,float z,int team,int is_exit,int ghost) {
+unsigned int a=(team==1)?0xFFFF9933:0xFF4455FF;
+unsigned int b=(team==1)?0xFFAA5522:0xFF223399;
+unsigned int glow=is_exit?0xFF55EEFF:0xFF66AAFF;
+draw_3d_box(x,y+0.12f,z,0.78f,0.20f,0.78f,b,a);
+draw_3d_box(x,y+0.28f,z,0.62f,0.10f,0.62f,a,b);
+draw_3d_box(x,y+0.39f,z,0.42f,0.08f,0.42f,glow,glow);
+draw_3d_box(x,y+0.47f,z,0.18f,0.08f,0.18f,0xFFEEEEFF,glow);
+if(ghost)draw_3d_box(x,y+0.52f,z,0.50f,0.04f,0.50f,0x6644AAFF,0x6644AAFF);
 }void draw_sentry(float x,float y,float z,int team,float yaw,int fire_flash,int ghost) {unsigned int c1= (team==1) ?0xFFFF9933:0xFF3344FF;
 unsigned int c2= (team==1) ?0xFFAA5511:0xFF1122AA;
 unsigned int met=0xFF5A626A,dark=0xFF22252A,yel=0xFF33B5E5;
@@ -1749,6 +1760,8 @@ int p_kills=0,p_deaths=0,p_score=0;
 int match_active=0,hurt_flash=0,spec_idx=0;
 float minigun_spin=0.0f,minigun_angle=0.0f,cam_shake=0.0f;
 int metal=200,pda_open=0,build_choice=0;
+int tele_in_active=0,tele_out_active=0,tele_in_hp=100,tele_out_hp=100,tele_cd=0;
+float tele_in_x=0,tele_in_y=0,tele_in_z=0,tele_out_x=0,tele_out_y=0,tele_out_z=0;
 int sentry_active=0,sentry_cd=0,sentry_hp=150;
 float sentry_x=0,sentry_y=0,sentry_z=0,sentry_yaw=0;
 int disp_active=0,disp_hp=100;
@@ -1764,6 +1777,11 @@ while(1) {sceCtrlReadBufferPositive(&pad,1);
 unsigned int pressed=pad.Buttons& ~prev_buttons;
 prev_buttons=pad.Buttons;
 frame_tick++;
+if(tele_cd>0)tele_cd--;
+if(tele_in_active&&tele_out_active&&tele_in_hp>0&&tele_out_hp>0&&tele_cd==0&&respawn_timer==0&&dist_2d(px-tele_in_x,pz-tele_in_z)<0.85f&&fabsf(py-tele_in_y)<1.5f) {
+px=tele_out_x;py=tele_out_y;pz=tele_out_z;tele_cd=90;vy=0.0f;
+strcpy(hud_msg,"TELEPORTING!");msg_timer=55;
+}
 if(state==0) {if(quit_confirm) {if(pressed& (PSP_CTRL_LEFT|PSP_CTRL_RIGHT))menu_sel=1-menu_sel;
 if(pressed&PSP_CTRL_CROSS) {if(menu_sel==0) {save_playtime_stats(class_play_sec);
 save_game_settings();
@@ -1859,6 +1877,7 @@ pitch=0.0f;
 paused=0;
 if(!match_active) {sentry_active=0;
 sentry_hp=150;
+tele_in_active=0;tele_out_active=0;tele_in_hp=100;tele_out_hp=100;tele_cd=0;
 disp_active=0;
 disp_hp=100;
 blu_caps=0;
@@ -2046,8 +2065,9 @@ msg_timer=60;
 }else if(cloak_active) {cloak_active=0;
 strcpy(hud_msg, "UNCLOAKED");
 msg_timer=60;
-} } }if(player_class==6&&pda_open&& (pressed& (PSP_CTRL_LEFT|PSP_CTRL_RIGHT))) {build_choice=1-build_choice;
-strcpy(hud_msg, (build_choice==0) ? "SELECTED: SENTRY (150 MTL)" : "SELECTED: DISPENSER (100 MTL)");
+} } }if(player_class==6&&pda_open&& (pressed& (PSP_CTRL_LEFT|PSP_CTRL_RIGHT))) {build_choice=(build_choice+1)%4;
+const char*build_names[4]={"SENTRY (150)","DISPENSER (100)","TELEPORT ENTRANCE (50)","TELEPORT EXIT (50)"};
+sprintf(hud_msg,"SELECTED: %s MTL",build_names[build_choice]);
 msg_timer=60;
 }else if((pressed& (PSP_CTRL_LEFT|PSP_CTRL_RIGHT)) &&reload_timer==0&&reserve>0&&clip<get_class_clip(player_class)) {reload_timer=45;
 }if(reload_timer>0) {reload_timer--;
@@ -2088,7 +2108,7 @@ msg_timer=80;
 msg_timer=60;
 } }else{strcpy(hud_msg, "NEED 150 METAL!");
 msg_timer=60;
-} }else{if(metal>=100) {if(!check_collision(sx,py,sz,0.45f,1.0f,team,NULL)) {metal-=100;
+} }else if(build_choice==1){if(metal>=100) {if(!check_collision(sx,py,sz,0.45f,1.0f,team,NULL)) {metal-=100;
 disp_active=1;
 disp_hp=100;
 disp_x=sx;
@@ -2103,7 +2123,18 @@ msg_timer=80;
 msg_timer=60;
 } }else{strcpy(hud_msg, "NEED 100 METAL!");
 msg_timer=60;
-} } }else if(clip>0||player_class==9) {if(player_class!=9)clip--;
+} }else if(build_choice==2||build_choice==3) {
+if(metal>=50&&!check_collision(sx,py,sz,0.55f,0.8f,team,NULL)) {
+if(build_choice==2) {
+if(tele_in_active){strcpy(hud_msg,"ENTRANCE ALREADY BUILT!");msg_timer=60;}
+else {metal-=50;tele_in_active=1;tele_in_hp=100;tele_in_x=sx;tele_in_y=py;tele_in_z=sz;pda_open=0;fire_cd=25;strcpy(hud_msg,"TELEPORT ENTRANCE BUILT!");msg_timer=80;}
+}else{
+if(tele_out_active){strcpy(hud_msg,"EXIT ALREADY BUILT!");msg_timer=60;}
+else {metal-=50;tele_out_active=1;tele_out_hp=100;tele_out_x=sx;tele_out_y=py;tele_out_z=sz;pda_open=0;fire_cd=25;strcpy(hud_msg,"TELEPORT EXIT BUILT!");msg_timer=80;}
+}
+}else if(metal<50){strcpy(hud_msg,"NEED 50 METAL!");msg_timer=60;}
+else{strcpy(hud_msg,"CANNOT BUILD HERE!");msg_timer=60;}
+} }else if(clip>0||player_class==9) {if(player_class!=9)clip--;
 if(cloak_active) {cloak_active=0;
 strcpy(hud_msg, "UNCLOAKED ON ATTACK");
 msg_timer=50;
@@ -2283,6 +2314,10 @@ if(bot->jump_cd>0)bot->jump_cd--;
 if(bot->dodge_timer>0)bot->dodge_timer--;
 if(bot->cloak_timer>0)bot->cloak_timer--;
 if(bot->uber_timer>0)bot->uber_timer--;
+if(bot->tele_cd>0)bot->tele_cd--;
+if(bot->tele_in_active&&bot->tele_out_active&&bot->tele_in_hp>0&&bot->tele_out_hp>0&&bot->tele_cd==0&&dist_2d(bot->x-bot->tele_in_x,bot->z-bot->tele_in_z)<0.85f&&fabsf(bot->y-bot->tele_in_y)<1.5f) {
+bot->x=bot->tele_out_x;bot->y=bot->tele_out_y;bot->z=bot->tele_out_z;bot->vy=0.0f;bot->tele_cd=90;
+}
 if(bot->reload_timer>0) {bot->reload_timer--;
 if(bot->reload_timer==0)bot->ammo=bot->max_ammo;
 }if(bot->sentry_active&&bot->sentry_hp>0) {if(bot->sentry_cd>0)bot->sentry_cd--;
@@ -2345,7 +2380,17 @@ bot->sentry_x=bot->x;
 bot->sentry_y=bot->y;
 bot->sentry_z=bot->z;
 bot->sentry_yaw=bot->yaw;
-} } } }if(bot->cls==7) {int heal_ally= -1;
+} } } }
+if(bot->cls==6&&bot->role==1&&setup_timer==0&&!is_in_spawn_zone(bot->x,bot->z,bot->team)&&!bot->tele_in_active&&!bot->tele_out_active&&bot->metal>=100) {
+float tx=bot->x+sinf(bot->yaw)*1.25f,tz=bot->z+cosf(bot->yaw)*1.25f;
+if(!check_collision(tx,bot->y,tz,0.55f,0.8f,bot->team,NULL)&&!check_collision(tx+1.5f,bot->y,tz+1.5f,0.55f,0.8f,bot->team,NULL)) {
+bot->metal-=100;bot->tele_in_active=1;bot->tele_out_active=1;
+bot->tele_in_hp=100;bot->tele_out_hp=100;
+bot->tele_in_x=tx;bot->tele_in_y=bot->y;bot->tele_in_z=tz;
+bot->tele_out_x=tx+1.5f;bot->tele_out_y=bot->y;bot->tele_out_z=tz+1.5f;
+}
+}
+if(bot->cls==7) {int heal_ally= -1;
 float best_hurt=999.0f;
 if(bot->team==team&&respawn_timer==0) {float dp=dist_2d(bot->x-px,bot->z-pz);
 if(dp<8.0f&& (hp<max_hp||burn_timer>0) &&has_line_of_sight(bot->x,bot->y+1.2f,bot->z,px,py+1.2f,pz)) {best_hurt=dp;
@@ -2899,9 +2944,12 @@ if(AT(bots,b).team==1&&AT(bots,b).has_intel)red_taken=1;
 if(!red_taken)draw_briefcase(intel_red_x,intel_red_y,intel_red_z,2,intel_rot);
 if(sentry_active)draw_sentry(sentry_x,sentry_y,sentry_z,team,sentry_yaw,sentry_cd>6,0);
 if(disp_active)draw_dispenser(disp_x,disp_y,disp_z,team,disp_yaw,0);
+if(tele_in_active&&tele_in_hp>0)draw_teleporter(tele_in_x,tele_in_y,tele_in_z,team,0,0);
+if(tele_out_active&&tele_out_hp>0)draw_teleporter(tele_out_x,tele_out_y,tele_out_z,team,1,0);
 if(player_class==6&&pda_open&&respawn_timer==0) {float gx=px-sinf(yaw) *1.8f,gz=pz-cosf(yaw) *1.8f;
 if(build_choice==0)draw_sentry(gx,py,gz,team,yaw+3.14159f,0,1);
-else draw_dispenser(gx,py,gz,team,yaw+3.14159f,1);
+else if(build_choice==1)draw_dispenser(gx,py,gz,team,yaw+3.14159f,1);
+else draw_teleporter(gx,py,gz,team,build_choice==3,1);
 }if(healing_target>=0&& !AT(bots,healing_target).dead_timer) {unsigned int bc= (team==1) ?0xCCFFAA33:0xCC3344FF;
 for(int s=1;s<=6;s++) {float t=s/7.0f;
 draw_3d_box(px+ (AT(bots,healing_target).x-px)*t,py+1.25f+ (AT(bots,healing_target).y-py)*t,pz+ (AT(bots,healing_target).z-pz)*t,0.14f,0.14f,0.14f,bc,bc);
@@ -2910,7 +2958,9 @@ if(tracers) {for(int i=0;i<MAX_TRACERS;i++) {if(AT(tracers,i).timer>0)AT(tracers
 } }for(int b=0;b<MAX_BOTS;b++) {Bot*bot=bots+b;
 if(bot->sentry_active&&bot->sentry_hp>0) {draw_sentry(bot->sentry_x,bot->sentry_y,bot->sentry_z,bot->team,bot->sentry_yaw,bot->sentry_cd>12,0);
 }if(bot->disp_active&&bot->disp_hp>0) {draw_dispenser(bot->disp_x,bot->disp_y,bot->disp_z,bot->team,bot->yaw,0);
-}if(!bot->dead_timer&& (bot->cloak_timer==0||bot->team==team)) {
+}if(bot->tele_in_active&&bot->tele_in_hp>0)draw_teleporter(bot->tele_in_x,bot->tele_in_y,bot->tele_in_z,bot->team,0,0);
+if(bot->tele_out_active&&bot->tele_out_hp>0)draw_teleporter(bot->tele_out_x,bot->tele_out_y,bot->tele_out_z,bot->team,1,0);
+if(!bot->dead_timer&& (bot->cloak_timer==0||bot->team==team)) {
 draw_ground_shadow(bot->x,bot->y,bot->z,1.0f);
 sceGumPushMatrix();
 ScePspFVector3 bp= {bot->x,bot->y,bot->z};
@@ -2991,7 +3041,8 @@ draw_text_centered(340,132,230,buf,COL_WHITE,1);
 draw_text_centered(340,132,247, (minigun_spin>=0.85f) ? "SPIN: READY" : "HOLD L: SPIN",COL_CREAM,1);
 }else if(player_class==6) {sprintf(buf, "%d/%d  MTL:%d",clip,reserve,metal);
 draw_text_centered(340,132,230,buf,COL_WHITE,1);
-if(pda_open) {draw_text_centered(340,132,247, (build_choice==0) ? "</>: SENTRY (150)" : "</>: DISPENSER (100)",COL_ORANGE,1);
+if(pda_open) {const char*build_hud[4]={"</>: SENTRY (150)","</>: DISPENSER (100)","</>: TELE IN (50)","</>: TELE OUT (50)"};
+draw_text_centered(340,132,247,build_hud[build_choice],COL_ORANGE,1);
 }else{draw_text_centered(340,132,247, "L: BLUEPRINT",COL_CREAM,1);
 } }else if(player_class==7) {sprintf(buf, "UBER: %d%%",uber_charge);
 draw_text_centered(340,132,230,buf, (uber_charge>=100||uber_timer>0) ?0xFF44EEFF:COL_WHITE,1);
