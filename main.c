@@ -1069,16 +1069,22 @@ set_v3d(v,33,cs,x1,y0,z0);
 set_v3d(v,34,cs,x1,y1,z0);
 set_v3d(v,35,cs,x1,y1,z1);
 sceGumDrawArray(GU_TRIANGLES,GU_COLOR_8888|GU_VERTEX_32BITF|GU_TRANSFORM_3D,36,0,v);
-}void draw_skybox(int map_id,float cam_x,float cam_y,float cam_z,float anim) {if(map_id==0)return;
+}void draw_skybox(int map_id,float cam_x,float cam_y,float cam_z,float anim) {if(map_id<0)return;
 sceGuDisable(GU_DEPTH_TEST);
 sceGuDisable(GU_CLIP_PLANES);
 sceGumPushMatrix();
 ScePspFVector3 sp= {cam_x,cam_y,cam_z};
 sceGumTranslate(&sp);
-float D=32.0f;
+float D=72.0f;
 Vertex3D*v= (Vertex3D*)sceGuGetMemory(30*sizeof(Vertex3D));
 unsigned int top_c,hor_c,gnd_c;
-if(map_id==2) {top_c=0xFF3A1838;
+if(map_id==0) {top_c=0xFF263448;
+hor_c=0xFF71869A;
+gnd_c=0xFF303944;
+}else if(map_id==1) {top_c=0xFF263448;
+hor_c=0xFF91B7D2;
+gnd_c=0xFF526477;
+}else if(map_id==2) {top_c=0xFF3A1838;
 hor_c=0xFF5A8844;
 gnd_c=0xFF283828;
 }else if(map_id==3) {top_c=0xFF1A100C;
@@ -1087,6 +1093,9 @@ gnd_c=0xFF141110;
 }else if(map_id==4) {top_c=0xFF222832;
 hor_c=0xFF4A5666;
 gnd_c=0xFF202A24;
+}else if(map_id==5) {top_c=0xFF263448;
+hor_c=0xFF9AB8CE;
+gnd_c=0xFF526477;
 }else{top_c=0xFFE59B52;
 hor_c=0xFF8EC5F5;
 gnd_c=0xFF526A84;
@@ -1177,6 +1186,10 @@ draw_3d_box(0.0f,0.36f,0.23f,0.40f,0.34f,0.03f,met,dark);
 draw_3d_box(-0.31f,0.55f,0.0f,0.07f,0.72f,0.28f,met,dark);
 draw_3d_box(0.31f,0.55f,0.0f,0.07f,0.72f,0.28f,met,dark);
 sceGumPopMatrix();
+}void draw_ground_shadow(float x,float y,float z,float scale) {
+    unsigned int sh=0x55202020;
+    draw_3d_box(x,y+0.025f,z,0.82f*scale,0.035f,0.52f*scale,sh,sh);
+    draw_3d_box(x,y+0.030f,z,0.56f*scale,0.040f,0.36f*scale,0x44202020,0x44202020);
 }void draw_tracers(void) {if(!tracers)return;
 for(int i=0;i<MAX_TRACERS;i++) {Tracer*t=tracers+i;
 if(t->timer>0) {Vertex3D*v= (Vertex3D*)sceGuGetMemory(2*sizeof(Vertex3D));
@@ -2118,8 +2131,12 @@ for(int b=4;b<MAX_BOTS;b++)if(!AT(bots,b).dead_timer) {float bdx=AT(bots,b).x-px
 float dist=dist_2d(bdx,bdz);
 if(dist<max_r&&dist>0.1f&&has_line_of_sight(px,py+eye_h,pz,AT(bots,b).x,AT(bots,b).y+1.1f,AT(bots,b).z)) {float dot= (bdx/dist) *fx+ (bdz/dist) *fz;
 float cone= (player_class==9) ?0.68f: ((player_class==3) ?0.85f: ((player_class==8&&sniper_zoom) ?0.98f:0.94f));
-if(dot>cone) {int raw_dmg= (player_class==9) ? (backstab_ready?999:dmg) : ((player_class==8&&sniper_zoom) ?100:dmg);
-int hit_dmg=apply_distance_falloff(player_class,raw_dmg,dist);
+if(dot>cone) {float shot_y=py+eye_h+sinf(pitch)*dist;
+int sniper_headshot=(player_class==8&&sniper_zoom&&fabsf(shot_y-(AT(bots,b).y+1.62f))<0.38f);
+int raw_dmg=(player_class==9)?(backstab_ready?999:dmg):((player_class==8&&sniper_zoom)?(sniper_headshot?250:100):dmg);
+int hit_dmg=(player_class==8&&sniper_headshot)?250:apply_distance_falloff(player_class,raw_dmg,dist);
+if(player_class==9&&backstab_ready){strcpy(hud_msg,"CRITICAL HIT!");msg_timer=45;}
+if(sniper_headshot){strcpy(hud_msg,"CRITICAL HIT! HEADSHOT");msg_timer=55;}
 AT(bots,b).hp-=hit_dmg;
 hit_marker=12;
 hit_any=1;
@@ -2425,8 +2442,11 @@ etz=eb->disp_z;
 } } }if(bot->cls==9&&target_kind!=0&&best_ed>6.5f&&bot->cloak_timer==0&& (rand() %120) ==0) {bot->cloak_timer=240;
 }int upper_map= (current_map==1||current_map==2||current_map==3);
 int on_balcony= (upper_map&&bot->y>2.6f&&fabsf(bot->z) >10.0f&&fabsf(bot->z) <17.5f);
-if(bot->cls==8) {if(on_balcony|| (target_kind!=0&&best_ed>14.0f))bot->sniper_zoom=1;
-else if(best_ed<9.0f)bot->sniper_zoom=0;
+if(bot->cls==8) {
+/* A nearby visible enemy interrupts the scope; resume aiming only after danger passes. */
+if(target_kind!=0&&best_ed<10.0f)bot->sniper_zoom=0;
+else if(target_kind==0&&(on_balcony||bot->wp==12))bot->sniper_zoom=1;
+else if(target_kind!=0&&best_ed>14.0f)bot->sniper_zoom=1;
 }float gx= (bot->team==1) ?gate_blu_x:gate_red_x;
 float gz= (bot->team==1) ?gate_blu_z:gate_red_z;
 float e_ix= (bot->team==1) ?intel_red_x:intel_blu_x;
@@ -2890,7 +2910,9 @@ if(tracers) {for(int i=0;i<MAX_TRACERS;i++) {if(AT(tracers,i).timer>0)AT(tracers
 } }for(int b=0;b<MAX_BOTS;b++) {Bot*bot=bots+b;
 if(bot->sentry_active&&bot->sentry_hp>0) {draw_sentry(bot->sentry_x,bot->sentry_y,bot->sentry_z,bot->team,bot->sentry_yaw,bot->sentry_cd>12,0);
 }if(bot->disp_active&&bot->disp_hp>0) {draw_dispenser(bot->disp_x,bot->disp_y,bot->disp_z,bot->team,bot->yaw,0);
-}if(!bot->dead_timer&& (bot->cloak_timer==0||bot->team==team)) {sceGumPushMatrix();
+}if(!bot->dead_timer&& (bot->cloak_timer==0||bot->team==team)) {
+draw_ground_shadow(bot->x,bot->y,bot->z,1.0f);
+sceGumPushMatrix();
 ScePspFVector3 bp= {bot->x,bot->y,bot->z};
 sceGumTranslate(&bp);
 sceGumRotateY(bot->yaw);
