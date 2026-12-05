@@ -9,6 +9,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
+/* Stage 6: Heavy brass shell ejection/fade and TF2-inspired mirrored 2Fort layouts. */
 PSP_MODULE_INFO("TF2_PSP",0,1,0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER|THREAD_ATTR_VFPU);
 #define BUF_WIDTH 512
@@ -30,7 +31,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER|THREAD_ATTR_VFPU);
 #define MAX_ROCKETS    24
 #define MAX_TRACERS    48
 #define MAX_DMG_POPUPS 16
-#define MAX_MAP_BOXES  260
+#define MAX_MAP_BOXES  384
 #define AT(ptr, idx) (*((ptr) + (idx)))
 typedef struct{unsigned int color;
 short x,y,z;
@@ -58,6 +59,9 @@ int timer;
 typedef struct{float x,y,z;
 int team,cd;
 }Locker;
+typedef struct{float x,y,z,vx,vy,vz,rot;
+int active,settled,fade;
+}Casing;
 typedef struct{float x,y,z;
 int dmg,timer;
 }DmgPopup;
@@ -86,6 +90,8 @@ Explosion*explosions=NULL;
 Locker*lockers=NULL;
 Bot*bots=NULL;
 DmgPopup*dmg_popups=NULL;
+Casing*heavy_casings=NULL;
+#define MAX_HEAVY_CASINGS 24
 int current_map=0;
 int setup_timer=0;
 int bot_difficulty=1;
@@ -168,21 +174,37 @@ return;
 } } }void spawn_explosion(float x,float y,float z) {if(!explosions)return;
 for(int e=0;e<12;e++) {if(AT(explosions,e).timer==0) {AT(explosions,e) = (Explosion){x,y,z,12};
 return;
-} } }void spawn_dmg_popup(float x,float y,float z,int dmg) {if(!dmg_popups||dmg<=0)return;
+} } }void spawn_heavy_casing(float x,float y,float z,float right_x,float right_z) {
+if(!heavy_casings)return;
+for(int i=0;i<MAX_HEAVY_CASINGS;i++) {
+Casing*c=heavy_casings+i;
+if(!c->active) {
+float side=0.075f+(rand()%50)*0.001f;
+*c=(Casing){x,y,z,right_x*side+(((rand()%100)-50)*0.0015f),
+0.045f+(rand()%50)*0.001f,
+right_z*side+(((rand()%100)-50)*0.0015f),
+(float)(rand()%628)*0.01f,1,0,0};
+return;
+}
+}
+}
+void spawn_dmg_popup(float x,float y,float z,int dmg) {if(!dmg_popups||dmg<=0)return;
 for(int i=0;i<MAX_DMG_POPUPS;i++) {if(AT(dmg_popups,i).timer<=0) {AT(dmg_popups,i) = (DmgPopup){x,y,z,dmg,45};
 return;
 } } }int is_in_spawn_zone(float x,float z,int t) {if(current_map==0) {if(t==1)return(x< -5.1f&&z< -20.5f&&z> -34.5f);
 return(x>5.1f&&z>20.5f&&z<34.5f);
 }else if(current_map==4) {if(t==1)return(x< -5.6f&&z< -21.0f&&z> -35.0f);
 return(x>5.6f&&z>21.0f&&z<35.0f);
-}else{if(t==1)return(x< -5.6f&&z< -20.0f&&z> -34.0f);
+}else{if(current_map==6) {if(t==1)return(x< -3.0f&&z< -20.0f&&z> -34.0f); return(x>3.0f&&z>20.0f&&z<34.0f);}
+if(t==1)return(x< -5.6f&&z< -20.0f&&z> -34.0f);
 return(x>5.6f&&z>20.0f&&z<34.0f);
 } }const char*get_map_name(int m) {if(m==0)return "CTF_TURBINE";
 if(m==1)return "CTF_2FORT";
 if(m==2)return "CTF_2FORT_INVASION";
 if(m==3)return "CTF_DOUBLECROSS";
 if(m==4)return "CTF_SAWMILL";
-return "CTF_WELL";
+if(m==5)return "CTF_WELL";
+return "CTF_HARVEST";
 }void build_turbine_map(void) {map_count=0;
 unsigned int flr=0xFF686868,w_neu=0xFF8A8E94,w_blu=0xFF9A6848,w_red=0xFF48489A;
 unsigned int ceil_c=0xFF4A4D52,turb_t=0xFF50555C,turb_s=0xFF35383D,met=0xFF7A828A;
@@ -335,6 +357,43 @@ add_box(5.5f,2.2f,25.5f,0.6f,4.4f,3.0f,gate_r,gate_r,2);
 add_box(-7.0f,4.0f,31.0f,14,8,1,red_w,red_w,0);
 add_box(-8.0f,0.5f,38.0f,3.0f,1.0f,1.6f,met,conc,0);
 add_box(-8.0f,0.02f,38.0f,5.2f,0.04f,3.8f,COL_RED,COL_DARK,0);
+
+/* TF2-inspired 2Fort layout: mirrored battlement decks, side galleries,
+   courtyard cover, bridge piers and a more readable intel-room approach. */
+add_box(-12.0f,5.2f,-16.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(-12.0f,5.2f,-38.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(-12.0f,5.2f,16.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(-12.0f,5.2f,38.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(12.0f,5.2f,-16.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(12.0f,5.2f,-38.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(12.0f,5.2f,16.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(12.0f,5.2f,38.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+/* Battlement corner posts and parapets. */
+add_box(-15.0f,6.1f,-18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(-9.0f,6.1f,-18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(9.0f,6.1f,-18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(15.0f,6.1f,-18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(-15.0f,6.1f,18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(-9.0f,6.1f,18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(9.0f,6.1f,18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(15.0f,6.1f,18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+/* Raised side paths flank both yards without closing the central approach. */
+add_box(-13.0f,1.1f,-27.0f,4.0f,0.35f,12.0f,conc,blu_w,0);
+add_box(13.0f,1.1f,-27.0f,4.0f,0.35f,12.0f,conc,blu_w,0);
+add_box(-13.0f,1.1f,27.0f,4.0f,0.35f,12.0f,conc,red_w,0);
+add_box(13.0f,1.1f,27.0f,4.0f,0.35f,12.0f,conc,red_w,0);
+/* Bridge supports and bank edges around the central water channel. */
+add_box(-4.2f,-0.1f,0.0f,0.7f,2.6f,2.0f,met,conc,0);
+add_box(4.2f,-0.1f,0.0f,0.7f,2.6f,2.0f,met,conc,0);
+add_box(-13.8f,-0.85f,0.0f,1.2f,0.8f,18.0f,conc,conc,0);
+add_box(13.8f,-0.85f,0.0f,1.2f,0.8f,18.0f,conc,conc,0);
+/* Framed entry to the intelligence room, mirrored for RED and BLU. */
+add_box(5.2f,2.4f,-35.0f,0.55f,4.8f,0.55f,met,wood_s,0);
+add_box(10.8f,2.4f,-35.0f,0.55f,4.8f,0.55f,met,wood_s,0);
+add_box(8.0f,4.8f,-35.0f,6.2f,0.45f,0.65f,wood_t,wood_s,0);
+add_box(-5.2f,2.4f,35.0f,0.55f,4.8f,0.55f,met,wood_s,0);
+add_box(-10.8f,2.4f,35.0f,0.55f,4.8f,0.55f,met,wood_s,0);
+add_box(-8.0f,4.8f,35.0f,6.2f,0.45f,0.65f,wood_t,wood_s,0);
 set_locker(0, -15.4f,1.1f, -25.5f,1);
 set_locker(1,15.4f,1.1f,25.5f,2);
 set_pickup_pair(0, -6.5f, -0.65f,0.0f, -6.5f, -0.65f,1.4f);
@@ -417,6 +476,43 @@ add_box(5.5f,2.2f,25.5f,0.6f,4.4f,3.0f,gate_r,gate_r,2);
 add_box(-7.0f,4.0f,31.0f,14,8,1,red_w,red_w,0);
 add_box(-8.0f,0.5f,38.0f,3.0f,1.0f,1.6f,met,conc,0);
 add_box(-8.0f,0.02f,38.0f,5.2f,0.04f,3.8f,COL_RED,COL_DARK,0);
+
+/* TF2-inspired 2Fort layout: mirrored battlement decks, side galleries,
+   courtyard cover, bridge piers and a more readable intel-room approach. */
+add_box(-12.0f,5.2f,-16.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(-12.0f,5.2f,-38.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(-12.0f,5.2f,16.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(-12.0f,5.2f,38.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(12.0f,5.2f,-16.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(12.0f,5.2f,-38.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(12.0f,5.2f,16.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+add_box(12.0f,5.2f,38.0f,7.0f,0.55f,5.5f,wood_t,wood_s,0);
+/* Battlement corner posts and parapets. */
+add_box(-15.0f,6.1f,-18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(-9.0f,6.1f,-18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(9.0f,6.1f,-18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(15.0f,6.1f,-18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(-15.0f,6.1f,18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(-9.0f,6.1f,18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(9.0f,6.1f,18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+add_box(15.0f,6.1f,18.5f,0.55f,2.0f,0.55f,wood_s,wood_s,0);
+/* Raised side paths flank both yards without closing the central approach. */
+add_box(-13.0f,1.1f,-27.0f,4.0f,0.35f,12.0f,conc,blu_w,0);
+add_box(13.0f,1.1f,-27.0f,4.0f,0.35f,12.0f,conc,blu_w,0);
+add_box(-13.0f,1.1f,27.0f,4.0f,0.35f,12.0f,conc,red_w,0);
+add_box(13.0f,1.1f,27.0f,4.0f,0.35f,12.0f,conc,red_w,0);
+/* Bridge supports and bank edges around the central water channel. */
+add_box(-4.2f,-0.1f,0.0f,0.7f,2.6f,2.0f,met,conc,0);
+add_box(4.2f,-0.1f,0.0f,0.7f,2.6f,2.0f,met,conc,0);
+add_box(-13.8f,-0.85f,0.0f,1.2f,0.8f,18.0f,conc,conc,0);
+add_box(13.8f,-0.85f,0.0f,1.2f,0.8f,18.0f,conc,conc,0);
+/* Framed entry to the intelligence room, mirrored for RED and BLU. */
+add_box(5.2f,2.4f,-35.0f,0.55f,4.8f,0.55f,met,wood_s,0);
+add_box(10.8f,2.4f,-35.0f,0.55f,4.8f,0.55f,met,wood_s,0);
+add_box(8.0f,4.8f,-35.0f,6.2f,0.45f,0.65f,wood_t,wood_s,0);
+add_box(-5.2f,2.4f,35.0f,0.55f,4.8f,0.55f,met,wood_s,0);
+add_box(-10.8f,2.4f,35.0f,0.55f,4.8f,0.55f,met,wood_s,0);
+add_box(-8.0f,4.8f,35.0f,6.2f,0.45f,0.65f,wood_t,wood_s,0);
 set_locker(0, -15.4f,1.1f, -25.5f,1);
 set_locker(1,15.4f,1.1f,25.5f,2);
 set_pickup_pair(0, -6.5f, -0.65f,0.0f, -6.5f, -0.65f,1.4f);
@@ -626,6 +722,71 @@ set_pickup_pair(2, -10.5f,0.35f, -15.0f, -9.0f,0.35f, -15.0f);
 set_pickup_pair(3,10.5f,0.35f,15.0f,9.0f,0.35f,15.0f);
 set_pickup_pair(4,5.0f,0.35f, -38.0f,5.0f,0.35f, -36.5f);
 set_pickup_pair(5, -5.0f,0.35f,38.0f, -5.0f,0.35f,36.5f);
+
+}void build_harvest_map(void) {map_count=0;
+    unsigned int dirt=0xFF536348,grass=0xFF42613A,wood=0xFF765034,wood_d=0xFF49301F;
+    unsigned int barn_b=0xFF9A6748,barn_r=0xFF55558F,stone=0xFF77746B,metal=0xFF555D62;
+    spawn_blu_x= -10.0f; spawn_blu_z= -27.0f; spawn_blu_yaw= -1.5708f;
+    spawn_red_x=10.0f; spawn_red_z=27.0f; spawn_red_yaw=1.5708f;
+    gate_blu_x= -5.0f; gate_blu_z= -27.0f; gate_red_x=5.0f; gate_red_z=27.0f;
+    intel_blu_home_x=8.0f; intel_blu_home_y=1.18f; intel_blu_home_z= -31.0f;
+    intel_red_home_x= -8.0f; intel_red_home_y=1.18f; intel_red_home_z=31.0f;
+    reset_intel_positions();
+
+    /* Open farm arena and perimeter */
+    add_box(0.0f, -0.55f,0.0f,42.0f,1.1f,72.0f,dirt,grass,0);
+    add_box(-21.0f,2.2f,0.0f,0.8f,4.4f,72.0f,wood_d,wood_d,0);
+    add_box(21.0f,2.2f,0.0f,0.8f,4.4f,72.0f,wood_d,wood_d,0);
+    add_box(0.0f,2.2f, -36.0f,42.0f,4.4f,0.8f,wood_d,wood_d,0);
+    add_box(0.0f,2.2f,36.0f,42.0f,4.4f,0.8f,wood_d,wood_d,0);
+
+    /* Blue barn */
+    add_box(-10.0f,3.0f, -30.0f,20.0f,6.0f,0.8f,barn_b,wood_d,0);
+    add_box(-20.0f,3.0f, -26.0f,0.8f,6.0f,8.0f,barn_b,wood_d,0);
+    add_box(0.0f,3.0f, -26.0f,0.8f,6.0f,8.0f,barn_b,wood_d,0);
+    add_box(-10.0f,6.2f, -26.0f,20.0f,0.5f,8.0f,wood,wood_d,0);
+    add_box(-10.0f,0.05f, -26.0f,4.0f,0.10f,7.0f,COL_BLU,wood_d,0);
+    add_box(-10.0f,4.7f, -26.0f,2.0f,0.8f,0.18f,0xFFEEEECC,wood_d,0);
+
+    /* Red barn */
+    add_box(10.0f,3.0f,30.0f,20.0f,6.0f,0.8f,barn_r,wood_d,0);
+    add_box(20.0f,3.0f,26.0f,0.8f,6.0f,8.0f,barn_r,wood_d,0);
+    add_box(0.0f,3.0f,26.0f,0.8f,6.0f,8.0f,barn_r,wood_d,0);
+    add_box(10.0f,6.2f,26.0f,20.0f,0.5f,8.0f,wood,wood_d,0);
+    add_box(10.0f,0.05f,26.0f,4.0f,0.10f,7.0f,COL_RED,wood_d,0);
+    add_box(10.0f,4.7f,26.0f,2.0f,0.8f,0.18f,0xFFEEEECC,wood_d,0);
+
+    /* Central farmhouse, silo and hay-bale cover */
+    add_box(0.0f,1.5f,0.0f,5.0f,3.0f,5.0f,stone,wood_d,0);
+    add_box(0.0f,3.2f,0.0f,5.8f,0.35f,5.8f,barn_r,wood_d,0);
+    add_box(-7.0f,1.0f, -7.0f,2.8f,2.0f,2.8f,0xFFB59A55,wood_d,0);
+    add_box(7.0f,1.0f,7.0f,2.8f,2.0f,2.8f,0xFFB59A55,wood_d,0);
+    add_box(7.0f,1.0f, -7.0f,2.8f,2.0f,2.8f,0xFFB59A55,wood_d,0);
+    add_box(-7.0f,1.0f,7.0f,2.8f,2.0f,2.8f,0xFFB59A55,wood_d,0);
+    add_box(0.0f,2.2f,13.0f,2.8f,4.4f,2.8f,0xFF9A6D43,wood_d,0);
+    add_box(0.0f,4.5f,13.0f,3.2f,0.35f,3.2f,metal,wood_d,0);
+    add_box(0.0f,2.2f, -13.0f,2.8f,4.4f,2.8f,0xFF9A6D43,wood_d,0);
+    add_box(0.0f,4.5f, -13.0f,3.2f,0.35f,3.2f,metal,wood_d,0);
+
+    /* Low fences create readable side routes without sealing the arena */
+    for(int q=0;q<5;q++) {
+        add_box(-14.0f+q*2.0f,0.65f, -10.0f,0.14f,1.3f,3.0f,wood,wood_d,0);
+        add_box(14.0f-q*2.0f,0.65f,10.0f,0.14f,1.3f,3.0f,wood,wood_d,0);
+    }
+    for(int q=0;q<4;q++) {
+        add_box(-15.0f,0.65f, -5.0f+q*3.0f,3.0f,1.3f,0.14f,wood,wood_d,0);
+        add_box(15.0f,0.65f,5.0f-q*3.0f,3.0f,1.3f,0.14f,wood,wood_d,0);
+    }
+
+    set_locker(0, -16.0f,1.1f, -27.0f,1);
+    set_locker(1,16.0f,1.1f,27.0f,2);
+    set_pickup_pair(0,0.0f,0.35f,0.0f,1.4f,0.35f,0.0f);
+    set_pickup_pair(1, -8.0f,0.35f,0.0f,8.0f,0.35f,0.0f);
+    set_pickup_pair(2, -13.0f,0.35f, -15.0f,13.0f,0.35f,15.0f);
+    set_pickup_pair(3,13.0f,0.35f, -15.0f, -13.0f,0.35f,15.0f);
+    set_pickup_pair(4,8.0f,0.35f, -31.0f,8.0f,0.35f,29.0f);
+    set_pickup_pair(5, -8.0f,0.35f,31.0f, -8.0f,0.35f, -29.0f);
+
 }void build_selected_map(int m) {if(!map_boxes)map_boxes= (MapBox*)malloc(MAX_MAP_BOXES*sizeof(MapBox));
 if(!ammo_boxes)ammo_boxes= (PickupBox*)malloc(6*sizeof(PickupBox));
 if(!health_boxes)health_boxes= (PickupBox*)malloc(6*sizeof(PickupBox));
@@ -635,16 +796,19 @@ if(!explosions)explosions= (Explosion*)malloc(12*sizeof(Explosion));
 if(!lockers)lockers= (Locker*)malloc(2*sizeof(Locker));
 if(!bots)bots= (Bot*)malloc(MAX_BOTS*sizeof(Bot));
 if(!dmg_popups)dmg_popups= (DmgPopup*)malloc(MAX_DMG_POPUPS*sizeof(DmgPopup));
+if(!heavy_casings)heavy_casings=(Casing*)malloc(MAX_HEAVY_CASINGS*sizeof(Casing));
 for(int i=0;i<MAX_ROCKETS;i++)AT(rockets,i).active=0;
 for(int i=0;i<MAX_TRACERS;i++)AT(tracers,i).timer=0;
 for(int i=0;i<12;i++)AT(explosions,i).timer=0;
 for(int i=0;i<MAX_DMG_POPUPS;i++)AT(dmg_popups,i).timer=0;
+for(int i=0;i<MAX_HEAVY_CASINGS;i++)AT(heavy_casings,i).active=0;
 if(m==0)build_turbine_map();
 else if(m==1)build_2fort_classic_map();
 else if(m==2)build_2fort_invasion_map();
 else if(m==3)build_doublecross_map();
 else if(m==4)build_sawmill_map();
-else build_well_map();
+else if(m==5)build_well_map();
+else build_harvest_map();
 }void draw_rect(int x,int y,int w,int h,unsigned int color) {if(w<=0||h<=0)return;
 ColorVertex*v= (ColorVertex*)sceGuGetMemory(2*sizeof(ColorVertex));
 v->color=color;
@@ -1078,7 +1242,7 @@ sceGumPushMatrix();
 ScePspFVector3 sp= {cam_x,cam_y,cam_z};
 sceGumTranslate(&sp);
 float D=72.0f;
-Vertex3D*v= (Vertex3D*)sceGuGetMemory(30*sizeof(Vertex3D));
+Vertex3D*v= (Vertex3D*)sceGuGetMemory(36*sizeof(Vertex3D));
 unsigned int top_c,hor_c,gnd_c;
 if(map_id==0) {top_c=0xFF263448;
 hor_c=0xFF71869A;
@@ -1098,6 +1262,9 @@ gnd_c=0xFF202A24;
 }else if(map_id==5) {top_c=0xFF263448;
 hor_c=0xFF9AB8CE;
 gnd_c=0xFF526477;
+}else if(map_id==6) {top_c=0xFF304B68;
+hor_c=0xFF9CBF83;
+gnd_c=0xFF536348;
 }else{top_c=0xFFE59B52;
 hor_c=0xFF8EC5F5;
 gnd_c=0xFF526A84;
@@ -1131,7 +1298,14 @@ set_v3d(v,26,top_c,D,D,D);
 set_v3d(v,27,hor_c,D, -8, -D);
 set_v3d(v,28,top_c,D,D,D);
 set_v3d(v,29,top_c,D,D, -D);
-sceGumDrawArray(GU_TRIANGLES,GU_COLOR_8888|GU_VERTEX_32BITF|GU_TRANSFORM_3D,30,0,v);
+/* Bottom face: close the skybox cube so the lower sky/ground boundary is always present. */
+set_v3d(v,30,gnd_c, -D, -D, -D);
+set_v3d(v,31,gnd_c,D, -D,D);
+set_v3d(v,32,gnd_c, -D, -D,D);
+set_v3d(v,33,gnd_c, -D, -D, -D);
+set_v3d(v,34,gnd_c,D, -D, -D);
+set_v3d(v,35,gnd_c,D, -D,D);
+sceGumDrawArray(GU_TRIANGLES,GU_COLOR_8888|GU_VERTEX_32BITF|GU_TRANSFORM_3D,36,0,v);
 draw_3d_box(0, -18.0f,0,D*2.0f,20.0f,D*2.0f,gnd_c,gnd_c);
 if(map_id==2) {float ufo_x=sinf(anim*0.25f) *8.0f;
 draw_3d_box(ufo_x,16.0f, -26.0f,10.0f,1.4f,10.0f,0xFF7A8899,0xFF4A5566);
@@ -1325,7 +1499,46 @@ draw_3d_box(0.0f,0.12f, -0.34f,0.08f,0.08f,0.06f,0xFF88CCFF,dark);
 }else{draw_3d_box(0.0f,0.0f, -0.12f,0.05f,0.07f,0.24f,dark,steel);
 draw_3d_box(0.0f,0.01f, -0.24f,0.07f,0.08f,0.04f,steel,dark);
 draw_3d_box(0.0f,0.01f, -0.36f,0.02f,0.04f,0.24f,white,0xFFBBBBBB);
-} }void draw_character_model(int cls,int team,int uber,float walk_phase,int third_person) {unsigned int suit= (team==1) ?0xFFE08030:0xFF3535E0;
+} 
+    /* Additional silhouettes and hardware details for the low-poly weapon set */
+    if(cls==1) {
+        draw_3d_box(0.0f,0.105f, -0.53f,0.11f,0.045f,0.20f,steel,dark);
+        draw_3d_box(0.0f,0.145f, -0.38f,0.035f,0.035f,0.12f,white,dark);
+        draw_3d_box(0.0f, -0.13f,0.08f,0.12f,0.07f,0.12f,wood_d,dark);
+    }else if(cls==2) {
+        draw_3d_box(0.0f,0.23f, -0.30f,0.09f,0.08f,0.24f,steel,dark);
+        draw_3d_box(0.0f,0.10f, -0.84f,0.16f,0.16f,0.12f,steel,dark);
+        draw_3d_box(-0.12f,0.02f,0.12f,0.08f,0.18f,0.16f,wood,wood_d);
+    }else if(cls==3) {
+        draw_3d_box(0.0f,0.02f, -0.64f,0.18f,0.18f,0.18f,steel,dark);
+        draw_3d_box(0.0f,0.13f, -0.34f,0.08f,0.06f,0.20f,white,dark);
+        draw_3d_box(0.13f,0.02f,0.02f,0.06f,0.16f,0.22f,wood,wood_d);
+    }else if(cls==4) {
+        draw_3d_box(0.0f,0.10f, -0.62f,0.17f,0.17f,0.18f,steel,dark);
+        draw_3d_box(0.0f,0.13f, -0.36f,0.07f,0.07f,0.18f,white,dark);
+        draw_3d_box(0.0f,-0.16f,0.02f,0.14f,0.18f,0.18f,wood,wood_d);
+    }else if(cls==5) {
+        draw_3d_box(0.0f,0.18f, -0.34f,0.13f,0.07f,0.22f,white,dark);
+        draw_3d_box(0.0f,-0.02f,0.16f,0.16f,0.18f,0.18f,wood,wood_d);
+        draw_3d_box(0.0f,0.0f, -0.96f,0.12f,0.12f,0.18f,dark,steel);
+    }else if(cls==6) {
+        draw_3d_box(0.0f,0.11f, -0.68f,0.08f,0.06f,0.12f,white,dark);
+        draw_3d_box(0.0f,-0.11f, -0.10f,0.09f,0.08f,0.15f,wood,wood_d);
+        draw_3d_box(0.0f,0.10f, -0.42f,0.13f,0.035f,0.20f,steel,dark);
+    }else if(cls==7) {
+        draw_3d_box(0.12f,0.02f, -0.30f,0.08f,0.12f,0.28f,0xFF44AADD,0xFF226688);
+        draw_3d_box(-0.12f,0.02f, -0.30f,0.08f,0.12f,0.28f,0xFF44AADD,0xFF226688);
+        draw_3d_box(0.0f,0.17f, -0.42f,0.05f,0.05f,0.22f,white,dark);
+    }else if(cls==8) {
+        draw_3d_box(0.0f,0.17f, -0.30f,0.10f,0.13f,0.30f,dark,steel);
+        draw_3d_box(0.0f,0.24f, -0.30f,0.07f,0.035f,0.25f,white,dark);
+        draw_3d_box(0.0f,0.04f, -0.92f,0.08f,0.08f,0.18f,steel,dark);
+    }else if(cls==9) {
+        draw_3d_box(0.0f,0.08f, -0.38f,0.14f,0.12f,0.15f,steel,dark);
+        draw_3d_box(0.0f,0.04f, -0.62f,0.06f,0.06f,0.22f,white,dark);
+        draw_3d_box(0.0f,-0.16f,0.04f,0.12f,0.18f,0.15f,wood,wood_d);
+    }
+}void draw_character_model(int cls,int team,int uber,float walk_phase,int third_person) {unsigned int suit= (team==1) ?0xFFE08030:0xFF3535E0;
 unsigned int suit_d= (team==1) ?0xFFA05015:0xFF1818A0;
 unsigned int pants= (team==1) ?0xFF604838:0xFF383858;
 unsigned int skin= (cls==4) ?0xFF283A5C:0xFF8AA8D8;
@@ -1519,8 +1732,22 @@ draw_3d_box(0.0f, -0.08f,0.00f,0.02f,0.18f,0.04f,0xFFDDDDDD,0xFF999999);
 sceGumPopMatrix();
 }else{draw_3d_box(0.0f, -0.08f,0.12f,0.12f,0.12f,0.26f,k_glove,k_glove);
 draw_weapon_model(cls,team,minigun_angle);
-} }else{draw_3d_box(0.0f, -0.08f,0.12f,0.12f,0.12f,0.26f,glove,glove);
-draw_weapon_model(cls,team,minigun_angle);
+} }else{
+    unsigned int sleeve=(team==1)?0xFFE08030:0xFF3535E0;
+    unsigned int sleeve_d=(team==1)?0xFFA05015:0xFF1818A0;
+    unsigned int skin=0xFF8AA8D8;
+    if(cls==3||cls==4||cls==9)skin=0xFF343840;
+    if(cls==7)skin=0xFFEEEEEE;
+    /* Right forearm and wrapped grip hand */
+    draw_3d_box(0.13f,-0.17f,0.30f,0.16f,0.16f,0.34f,sleeve,sleeve_d);
+    draw_3d_box(0.08f,-0.10f,0.08f,0.14f,0.13f,0.22f,skin,glove);
+    draw_3d_box(0.12f,-0.17f,-0.01f,0.035f,0.045f,0.12f,skin,glove);
+    draw_3d_box(0.04f,-0.16f,0.00f,0.035f,0.045f,0.11f,skin,glove);
+    /* Left support arm reaches under the barrel */
+    draw_3d_box(-0.23f,-0.19f,0.16f,0.15f,0.15f,0.34f,sleeve,sleeve_d);
+    draw_3d_box(-0.16f,-0.13f,-0.10f,0.15f,0.12f,0.20f,skin,glove);
+    draw_3d_box(-0.20f,-0.20f,-0.18f,0.035f,0.04f,0.12f,skin,glove);
+    draw_weapon_model(cls,team,minigun_angle);
 }sceGumPopMatrix();
 sceGumMatrixMode(GU_VIEW);
 sceGumPopMatrix();
@@ -1807,8 +2034,8 @@ menu_sel=0;
 if(pressed&PSP_CTRL_CIRCLE)menu_drawer=1;
 if((pressed&PSP_CTRL_CROSS) &&menu_sel==0) {menu_drawer=3;
 menu_sel=current_map;
-} }else if(menu_drawer==3) {if(pressed&PSP_CTRL_DOWN)menu_sel= (menu_sel+1) %6;
-if(pressed&PSP_CTRL_UP)menu_sel= (menu_sel+5) %6;
+} }else if(menu_drawer==3) {if(pressed&PSP_CTRL_DOWN)menu_sel= (menu_sel+1) %7;
+if(pressed&PSP_CTRL_UP)menu_sel= (menu_sel+6) %7;
 if(pressed&PSP_CTRL_CIRCLE) {menu_drawer=2;
 menu_sel=0;
 }if(pressed&PSP_CTRL_CROSS) {current_map=menu_sel;
@@ -1998,8 +2225,8 @@ float dx= (fx*move_f+rx*move_r) *spd;
 float dz= (fz*move_f+rz*move_r) *spd;
 float body_h=crouched?1.15f:1.75f;
 if(dx!=0.0f||dz!=0.0f)walk_bob+=0.22f;
-if(!check_collision(px+dx,py,pz,0.42f,body_h,team,NULL))px+=dx;
-if(!check_collision(px,py,pz+dz,0.42f,body_h,team,NULL))pz+=dz;
+if(!check_collision(px+dx,py,pz,0.50f,body_h,team,NULL))px+=dx;
+if(!check_collision(px,py,pz+dz,0.50f,body_h,team,NULL))pz+=dz;
 int max_jumps= (player_class==1) ?2:1;
 if((pressed&PSP_CTRL_UP) &&jump_count<max_jumps) {vy= (jump_count==1) ?0.23f:0.21f;
 on_ground=0;
@@ -2007,7 +2234,7 @@ jump_count++;
 }vy-=0.011f;
 py+=vy;
 float ground_y=0.0f;
-check_collision(px,py,pz,0.42f,body_h,team, &ground_y);
+check_collision(px,py,pz,0.50f,body_h,team, &ground_y);
 if(py<=ground_y) {if(!on_ground&&vy< -0.34f&&uber_timer==0&& !is_in_spawn_zone(px,pz,team)) {int fall_dmg= (int)((-vy-0.34f) *325.0f);
 if(fall_dmg>5) {hp-=fall_dmg;
 hurt_flash=8;
@@ -2144,6 +2371,12 @@ int dmg,cd;
 float max_r;
 get_fair_weapon_stats(player_class, &dmg, &cd, &max_r);
 fire_cd=cd;
+if(player_class==5) {
+float casing_x=px+fx*0.48f+rx*0.34f;
+float casing_y=py+(crouched?0.92f:1.28f);
+float casing_z=pz+fz*0.48f+rz*0.34f;
+spawn_heavy_casing(casing_x,casing_y,casing_z,rx,rz);
+}
 float eye_h=crouched?0.95f:1.42f;
 if(player_class==2||player_class==4) {float rspd= (player_class==2) ?0.48f:0.44f;
 float spx= (player_class==4) ? (((rand() %100) -50) *0.0018f) :0.0f;
@@ -2650,10 +2883,10 @@ vx=0.05f;
 nz+= (nz> -4.5f) ?0.12f: -0.12f;
 }if(dist_2d(nx-5.5f,nz-4.5f) <2.8f) {nx+= (nx>5.5f) ?0.12f: -0.12f;
 nz+= (nz>4.5f) ?0.12f: -0.12f;
-} }int cx=check_collision(nx,bot->y,bot->z,0.42f,1.75f,bot->team,NULL);
-int cz=check_collision(bot->x,bot->y,nz,0.42f,1.75f,bot->team,NULL);
+} }int cx=check_collision(nx,bot->y,bot->z,0.50f,1.75f,bot->team,NULL);
+int cz=check_collision(bot->x,bot->y,nz,0.50f,1.75f,bot->team,NULL);
 if(!cx)bot->x=nx;
-else{if(bot->on_ground&&bot->jump_cd==0&& !check_collision(nx,bot->y+0.65f,bot->z,0.42f,1.75f,bot->team,NULL)) {bot->vy=0.21f;
+else{if(bot->on_ground&&bot->jump_cd==0&& !check_collision(nx,bot->y+0.65f,bot->z,0.50f,1.75f,bot->team,NULL)) {bot->vy=0.21f;
 bot->on_ground=0;
 bot->jump_cd=35;
 }else{float side= (bot->z<0.0f) ?0.10f: -0.10f;
@@ -2708,6 +2941,9 @@ bot->fire_cd=bcd+ ((bot->cls==3||bot->cls==5) ?0:diff_cd);
 if(bot->cls!=9)bot->ammo--;
 bot->cloak_timer=0;
 float bfx=sinf(bot->yaw),bfz=cosf(bot->yaw);
+if(bot->cls==5)spawn_heavy_casing(bot->x+bfx*0.42f+cosf(bot->yaw)*0.30f,
+bot->y+1.18f,bot->z+bfz*0.42f-sinf(bot->yaw)*0.30f,
+cosf(bot->yaw),-sinf(bot->yaw));
 if(bot->cls==2||bot->cls==4) {float rspd= (bot->cls==2) ?0.48f:0.44f;
 float spx= (bot->cls==4) ? (((rand() %100) -50) *0.0018f) :0.0f;
 float spz= (bot->cls==4) ? (((rand() %100) -50) *0.0018f) :0.0f;
@@ -2790,7 +3026,27 @@ AT(bots,b).burn_timer=0;
 AT(bots,b).x= (AT(bots,b).team==1) ?spawn_blu_x:spawn_red_x;
 AT(bots,b).z= (AT(bots,b).team==1) ?spawn_blu_z:spawn_red_z;
 AT(bots,b).y=0.0f;
-} }for(int r=0;r<MAX_ROCKETS;r++) {Rocket*rk=rockets+r;
+} }if(heavy_casings) {
+for(int ci=0;ci<MAX_HEAVY_CASINGS;ci++) {
+Casing*c=heavy_casings+ci;
+if(!c->active)continue;
+if(c->settled) {
+if(c->fade>0)c->fade--;
+else c->active=0;
+continue;
+}
+c->x+=c->vx;c->y+=c->vy;c->z+=c->vz;
+c->vy-=0.0105f;c->vx*=0.985f;c->vz*=0.985f;c->rot+=0.18f;
+float floor_y=-10.0f;
+check_collision(c->x,c->y,c->z,0.035f,0.07f,team,&floor_y);
+if(c->y<=floor_y+0.035f&&c->vy<0.0f) {
+c->y=floor_y+0.035f;c->vy=0.0f;c->vx*=0.38f;c->vz*=0.38f;
+c->settled=1;c->fade=42;
+}
+if(fabsf(c->x)>38.0f||fabsf(c->z)>58.0f)c->active=0;
+}
+}
+for(int r=0;r<MAX_ROCKETS;r++) {Rocket*rk=rockets+r;
 if(!rk->active)continue;
 rk->fuse--;
 rk->x+=rk->vx;
@@ -2873,7 +3129,7 @@ p_score+=2;
 for(int p=0;p<MAX_DMG_POPUPS;p++)if(AT(dmg_popups,p).timer>0) {AT(dmg_popups,p).timer--;
 AT(dmg_popups,p).y+=0.015f;
 } } }sceGuStart(GU_DIRECT,dList);
-if(state==4) {unsigned int sky= (current_map==2) ?0xFF3A1838: ((current_map==3) ?0xFF1A100C: ((current_map==4) ?0xFF222832:0xFF8EC5F5));
+if(state==4) {unsigned int sky= (current_map==2) ?0xFF3A1838: ((current_map==3) ?0xFF1A100C: ((current_map==4) ?0xFF222832: ((current_map==6) ?0xFF78966D:0xFF8EC5F5)));
 sceGuClearColor(sky);
 sceGuClearDepth(0);
 sceGuClear(GU_COLOR_BUFFER_BIT|GU_DEPTH_BUFFER_BIT);
@@ -2906,6 +3162,9 @@ sceGumTranslate(&cam);
 sceGumMatrixMode(GU_MODEL);
 sceGumLoadIdentity();
 draw_skybox(current_map,cam_x,cam_y,cam_z,intel_rot);
+/* Restore opaque-world depth state after skybox rendering. */
+sceGuEnable(GU_DEPTH_TEST);
+sceGuDepthFunc(GU_GEQUAL);
 for(int i=0;i<map_count;i++) {MapBox*mb=map_boxes+i;
 if(mb->gate_team!=0&&setup_timer==0)continue;
 draw_3d_box(mb->x,mb->y,mb->z,mb->sx,mb->sy,mb->sz,mb->ct,mb->cs);
@@ -2972,7 +3231,23 @@ if(bot->burn_timer>0) {float fl=0.24f+sinf(intel_rot*8.0f+b) *0.08f;
 draw_3d_box(0.0f,1.15f,0.0f,fl,0.55f,fl,0xAA2288FF,0xAA1144FF);
 }if(bot->has_intel)draw_briefcase(0.0f,1.15f, -0.28f, (bot->team==1) ?2:1,0.0f);
 sceGumPopMatrix();
-} }for(int r=0;r<MAX_ROCKETS;r++)if(AT(rockets,r).active) {if(AT(rockets,r).kind==1)draw_3d_box(AT(rockets,r).x,AT(rockets,r).y,AT(rockets,r).z,0.24f,0.24f,0.24f, (AT(rockets,r).team==1) ?0xFFFFAA33:0xFF3344FF,0xFF333333);
+} }
+if(heavy_casings) {
+for(int ci=0;ci<MAX_HEAVY_CASINGS;ci++) {
+Casing*c=heavy_casings+ci;
+if(!c->active)continue;
+unsigned int alpha=0xFF;
+if(c->settled)alpha=(unsigned int)(c->fade*255/42);
+unsigned int gold=(alpha<<24)|0x00D6A52A;
+unsigned int darkgold=(alpha<<24)|0x008B6418;
+sceGumPushMatrix();
+ScePspFVector3 cp={c->x,c->y,c->z};
+sceGumTranslate(&cp);sceGumRotateY(c->rot);
+draw_3d_box(0,0,0,0.045f,0.025f,0.105f,gold,darkgold);
+sceGumPopMatrix();
+}
+}
+for(int r=0;r<MAX_ROCKETS;r++)if(AT(rockets,r).active) {if(AT(rockets,r).kind==1)draw_3d_box(AT(rockets,r).x,AT(rockets,r).y,AT(rockets,r).z,0.24f,0.24f,0.24f, (AT(rockets,r).team==1) ?0xFFFFAA33:0xFF3344FF,0xFF333333);
 else draw_3d_box(AT(rockets,r).x,AT(rockets,r).y,AT(rockets,r).z,0.22f,0.22f,0.35f,0xFF33AAFF,0xFF2266DD);
 }for(int e=0;e<12;e++)if(AT(explosions,e).timer>0) {float s= (13-AT(explosions,e).timer) *0.22f;
 draw_3d_box(AT(explosions,e).x,AT(explosions,e).y,AT(explosions,e).z,s,s,s,0xAA3399FF,0xAA1144EE);
@@ -3102,7 +3377,7 @@ draw_tf_button(404,10,62,24, "QUIT",menu_drawer==0&&top_sel==1,COL_DARK);
 draw_tf_button(378,240,88,24, "OPTIONS",menu_drawer==0&&top_sel==2,COL_PANEL);
 draw_panel(16,54,210,174,COL_PANEL);
 draw_text_gu(26,66, "LATEST UPDATE",COL_CREAM,1);
-draw_text_gu(26,86, "- Sawmill Map + Rain + Saws",COL_GRAY,1);
+draw_text_gu(26,86, "- Harvest Farm Map + Barns",COL_GRAY,1);
 draw_text_gu(26,102, "- 2Fort & 2Fort Invasion",COL_GRAY,1);
 draw_text_gu(26,118, "- Engi Dispenser & Yellow Glove",COL_GRAY,1);
 draw_text_gu(26,134, "- Spy Backstab Anim & Stealth",COL_GRAY,1);
@@ -3119,12 +3394,13 @@ draw_tf_button(256,144,196,34, "KING OF THE HILL (LOCKED)",menu_sel==1,0xFF1A181
 if(menu_sel==1)draw_text_centered(242,224,192, "Mode not available yet",0xFF4466FF,1);
 }else if(menu_drawer==3) {draw_panel(242,46,224,190,COL_PANEL2);
 draw_text_centered(242,224,54, "CAPTURE THE FLAG MAPS",COL_CREAM,1);
-draw_tf_button(256,72,196,22, "CTF_TURBINE",menu_sel==0,COL_DARK);
-draw_tf_button(256,98,196,22, "CTF_2FORT",menu_sel==1,COL_DARK);
-draw_tf_button(256,124,196,22, "CTF_2FORT_INVASION",menu_sel==2,COL_DARK);
-draw_tf_button(256,150,196,22, "CTF_DOUBLECROSS",menu_sel==3,COL_DARK);
-draw_tf_button(256,176,196,22, "CTF_SAWMILL",menu_sel==4,COL_DARK);
-draw_tf_button(256,202,196,22, "CTF_WELL",menu_sel==5,COL_DARK);
+draw_tf_button(256,66,196,22, "CTF_TURBINE",menu_sel==0,COL_DARK);
+draw_tf_button(256,90,196,22, "CTF_2FORT",menu_sel==1,COL_DARK);
+draw_tf_button(256,114,196,22, "CTF_2FORT_INVASION",menu_sel==2,COL_DARK);
+draw_tf_button(256,138,196,22, "CTF_DOUBLECROSS",menu_sel==3,COL_DARK);
+draw_tf_button(256,162,196,22, "CTF_SAWMILL",menu_sel==4,COL_DARK);
+draw_tf_button(256,186,196,22, "CTF_WELL",menu_sel==5,COL_DARK);
+draw_tf_button(256,210,196,22, "CTF_HARVEST",menu_sel==6,COL_DARK);
 }else if(menu_drawer==4) {draw_panel(242,54,224,176,COL_PANEL2);
 draw_text_centered(242,224,64, "OPTIONS (AUTO-SAVED)",COL_ORANGE,1);
 const char*dnames[3] = { "EASY", "MEDIUM", "HARD" };
